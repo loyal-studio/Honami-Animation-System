@@ -11,7 +11,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
     {
         private const int MaxBuckets = 4096;
         private const int ReadChunk = 65536;
-        private static readonly Dictionary<int, TimelineAudioWaveform> Cache = new();
+        private static readonly Dictionary<EntityId, TimelineAudioWaveform> Cache = new();
         private static MethodInfo _getMinMaxData;
         private static bool _lookedUpMinMax;
 
@@ -29,7 +29,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
         public static TimelineAudioWaveform Get(AudioClip clip)
         {
             if (clip == null) return null;
-            int key = clip.GetInstanceID();
+            EntityId key = clip.GetEntityId();
             if (Cache.TryGetValue(key, out var cached) && Mathf.Approximately(cached.Length, clip.length)) return cached;
 
             var waveform = FromImporter(clip) ?? FromSamples(clip);

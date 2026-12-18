@@ -57,9 +57,9 @@ namespace HonamiAnimationSystem.Editor.Timeline
         }
 
         [UnityEditor.Callbacks.OnOpenAsset(0)]
-        public static bool OnOpenAsset(int instanceID, int line)
+        public static bool OnOpenAsset(EntityId entityId, int line)
         {
-            var obj = EditorUtility.EntityIdToObject(instanceID);
+            var obj = EditorUtility.EntityIdToObject(entityId);
             if (obj is HonamiTimeline timeline)
             {
                 InspectTimeline(timeline);

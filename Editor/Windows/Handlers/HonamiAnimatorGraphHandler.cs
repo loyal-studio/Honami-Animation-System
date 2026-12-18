@@ -65,7 +65,7 @@ namespace HonamiAnimationSystem.Editor.Handlers
                 if (Time.realtimeSinceStartup > Window.NextAnimatorSearchTime)
                 {
                     Window.NextAnimatorSearchTime = Time.realtimeSinceStartup + 1.2f;
-                    Window.RuntimeAnimator = Object.FindObjectsByType<HonamiAnimator>(FindObjectsSortMode.None)
+                    Window.RuntimeAnimator = Object.FindObjectsByType<HonamiAnimator>()
                         .FirstOrDefault(a => a.gameObject.activeInHierarchy && IsCompatible(a));
                 }
             }

@@ -120,7 +120,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                     return selectedDirector;
             }
 
-            var directors = UnityEngine.Object.FindObjectsByType<HonamiDirector>(FindObjectsInactive.Include, FindObjectsSortMode.None);
+            var directors = UnityEngine.Object.FindObjectsByType<HonamiDirector>(FindObjectsInactive.Include);
             for (int i = 0; i < directors.Length; i++)
             {
                 if (directors[i].Timeline == timeline && !EditorUtility.IsPersistent(directors[i]))

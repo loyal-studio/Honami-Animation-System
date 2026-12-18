@@ -301,7 +301,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
         {
             if (target == null || !PrefabUtility.IsPartOfPrefabAsset(target)) return target;
 
-            var instances = UnityEngine.Object.FindObjectsByType<HonamiAnimator>(FindObjectsInactive.Exclude, FindObjectsSortMode.None);
+            var instances = UnityEngine.Object.FindObjectsByType<HonamiAnimator>(FindObjectsInactive.Exclude);
             foreach (var inst in instances)
             {
                 if (PrefabUtility.GetCorrespondingObjectFromSource(inst.gameObject) == target)
