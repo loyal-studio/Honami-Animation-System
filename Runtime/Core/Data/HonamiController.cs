@@ -55,6 +55,15 @@ namespace HonamiAnimationSystem.Runtime.Core
     }
 
     /// <summary>
+    /// How a layer combines with the layers below it.
+    /// </summary>
+    public enum HonamiLayerBlendMode
+    {
+        Override,
+        Additive
+    }
+
+    /// <summary>
     /// Serialized layer definition used by a Honami controller.
     /// </summary>
     [Serializable]
@@ -64,6 +73,9 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         [Range(0f, 1f)]
         public float weight = 1f;
+
+        [Tooltip("Override replaces the pose below. Additive adds the layer's offset from the bind pose on top of it.")]
+        public HonamiLayerBlendMode blendMode = HonamiLayerBlendMode.Override;
 
         [Tooltip("Global mask applied to all states in this layer.")]
         public HonamiAvatarMask avatarMask;

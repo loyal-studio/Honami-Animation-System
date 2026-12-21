@@ -47,9 +47,9 @@ namespace HonamiAnimationSystem.Editor.Documentation.Pages
                 ("Parent Layer", HonamiDocLocalization.Get("Set via Create Child Layer - the layer inherits states and transitions from an earlier layer.", "Задається через Create Child Layer - шар успадковує стани й переходи попереднього шару."))
             );
             HonamiDocumentationBuilder.AddCallout(root, HonamiDocLocalization.Get(
-                "Honami layers are override-only. There is no additive layer type yet - for breathing, recoil or other overlay detail use rig constraints or a masked override layer.",
-                "Шари Honami працюють лише в режимі перекриття. Адитивного типу шару поки немає - для дихання, віддачі та інших накладених деталей використовуйте риг-констрейнти або замаскований override-шар."
-            ), HonamiDocumentationBuilder.CalloutType.Warning);
+                "Set a layer's Blend Mode to Additive for breathing, recoil, lean or other overlay detail. An additive layer adds the difference between its pose and the bind pose on top of the layers below, scaled by weight and mask, so author its clips as offsets from the rest pose. The base layer is always Override.",
+                "Встановіть Blend Mode шару в Additive для дихання, віддачі, нахилу та іншої накладеної деталі. Адитивний шар додає різницю між своєю позою та bind-позою поверх нижніх шарів з урахуванням ваги та маски, тому клипи для нього робіть як відхилення від спокійної пози. Базовий шар завжди Override."
+            ), HonamiDocumentationBuilder.CalloutType.Info);
 
             HonamiDocumentationBuilder.AddHeader(root, HonamiDocLocalization.Get("Layer-per-action pipeline", "Пайплайн: шар під кожну дію"), HonamiEditorIcons.GraphWhite);
             HonamiDocumentationBuilder.AddParagraph(root, HonamiDocLocalization.Get(

@@ -86,6 +86,9 @@ namespace HonamiAnimationSystem.Runtime.Core
 
             ClearLastFrameHold(layer);
 
+            // An additive layer covers nothing below it, so it never supersedes a held pose.
+            if (controller != null && layer < controller.ActiveLayers.Count && controller.ActiveLayers[layer].blendMode == HonamiLayerBlendMode.Additive) return;
+
             for (int i = 0; i < _layerStates.Length; i++)
             {
                 if (i == layer || !HoldsOrAwaitsLastFrameHold(i)) continue;

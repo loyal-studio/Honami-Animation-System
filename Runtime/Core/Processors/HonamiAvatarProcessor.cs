@@ -17,6 +17,7 @@ namespace HonamiAnimationSystem.Runtime.Core
         public int   currMaskOffset;
         public float transitionWeight;
         public float layerWeight;
+        public bool  additive;
     }
 
     // Input 0 is the bind pose, input N + 1 is layer N.
@@ -49,7 +50,7 @@ namespace HonamiAnimationSystem.Runtime.Core
             int lowestActive = -1;
             for (int li = 0; li < layerCount; li++)
             {
-                if (layers[li].layerWeight > 0f) { lowestActive = li; break; }
+                if (layers[li].layerWeight > 0f && !layers[li].additive) { lowestActive = li; break; }
             }
 
             // A bone takes its pose outright from the highest layer covering it fully, so layers beneath it are never read.
@@ -60,7 +61,7 @@ namespace HonamiAnimationSystem.Runtime.Core
                 {
                     for (int li = layerCount - 1; li >= 0; li--)
                     {
-                        if (BoneWeight(li, i) >= 0.999f) { start = (sbyte)li; break; }
+                        if (!layers[li].additive && BoneWeight(li, i) >= 0.999f) { start = (sbyte)li; break; }
                     }
 
                     if (start < 0 && !refValid) start = (sbyte)lowestActive;
@@ -86,6 +87,9 @@ namespace HonamiAnimationSystem.Runtime.Core
             {
                 if (layers[li].layerWeight <= 0f) continue;
 
+                bool additive = layers[li].additive;
+                if (additive && !refValid) continue;
+
                 AnimationStream animStream = stream.GetInputStream(li + 1);
                 if (!animStream.isValid) continue;
 
@@ -100,6 +104,18 @@ namespace HonamiAnimationSystem.Runtime.Core
 
                     var h = bones[i];
                     h.GetLocalTRS(animStream, out Vector3 animP, out Quaternion animR, out _);
+
+                    if (additive)
+                    {
+                        h.GetLocalTRS(refStream, out Vector3 refP, out Quaternion refR, out _);
+                        bones[i] = h;
+
+                        quaternion delta = math.mul(math.inverse(refR), animR);
+                        poseP[i] += (float3)(animP - refP) * w;
+                        poseR[i] = math.mul(poseR[i], math.slerp(quaternion.identity, delta, w));
+                        continue;
+                    }
+
                     bones[i] = h;
                     float3 p = animP;
                     quaternion r = animR;
@@ -710,6 +726,7 @@ namespace HonamiAnimationSystem.Runtime.Core
                 _layerBlends[li] = new HonamiLayerBlend
                 {
                     layerWeight      = layerW,
+                    additive         = li < controller.ActiveLayers.Count && controller.ActiveLayers[li].blendMode == HonamiLayerBlendMode.Additive,
                     baseMaskOffset   = baseOff,
                     currMaskOffset   = curOff,
                     prevMaskOffset   = prvOff,

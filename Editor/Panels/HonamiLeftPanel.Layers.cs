@@ -38,6 +38,7 @@ namespace HonamiAnimationSystem.Editor
                 lp.InsertArrayElementAtIndex(next);
                 lp.GetArrayElementAtIndex(next).FindPropertyRelative("name").stringValue = "New Layer";
                 lp.GetArrayElementAtIndex(next).FindPropertyRelative("weight").floatValue = 1f;
+                lp.GetArrayElementAtIndex(next).FindPropertyRelative("blendMode").enumValueIndex = (int)HonamiLayerBlendMode.Override;
                 lp.GetArrayElementAtIndex(next).FindPropertyRelative("parentLayerIndex").intValue = -1;
                 targetSc.ApplyModifiedProperties();
                 HonamiNotificationPanel.ShowGlobal("Layer Added", "New animation layer created.", HonamiNotificationType.Success);
@@ -164,6 +165,7 @@ namespace HonamiAnimationSystem.Editor
             var parentProp = layerProp.FindPropertyRelative("parentLayerIndex");
             var maskRefProp = layerProp.FindPropertyRelative("avatarMask");
             var mirrorRefProp = layerProp.FindPropertyRelative("mirror");
+            var blendModeRefProp = layerProp.FindPropertyRelative("blendMode");
             int parentIndex = parentProp != null ? parentProp.intValue : -1;
             bool showsInheritance = isInherited || parentIndex >= 0;
             bool canDrag = !isLockedBase &&
@@ -243,6 +245,9 @@ namespace HonamiAnimationSystem.Editor
 
             if (maskRefProp != null && maskRefProp.objectReferenceValue != null)
                 hdr.Add(LayerChip("MASK", HonamiGraphStyles.Orange, $"Avatar mask: {maskRefProp.objectReferenceValue.name}"));
+
+            if (blendModeRefProp != null && blendModeRefProp.enumValueIndex == (int)HonamiLayerBlendMode.Additive)
+                hdr.Add(LayerChip("ADD", HonamiGraphStyles.Accent, "Additive layer: adds its offset from the bind pose on top of the layers below."));
 
             if (mirrorRefProp != null && mirrorRefProp.boolValue)
                 hdr.Add(LayerChip("MIR", HonamiGraphStyles.Green, "Layer output is mirrored."));
@@ -415,6 +420,12 @@ namespace HonamiAnimationSystem.Editor
                 if (isLockedBase) weightField.SetEnabled(false);
                 props.Add(weightField);
             }
+
+            var blendModeProp = layerProp.FindPropertyRelative("blendMode");
+            var blendModeField = new PropertyField(blendModeProp, "Blend Mode");
+            blendModeField.BindProperty(blendModeProp);
+            if (isLockedBase || globalIdx == 0) blendModeField.SetEnabled(false);
+            props.Add(blendModeField);
 
             var maskProp = layerProp.FindPropertyRelative("avatarMask");
             var maskField = new PropertyField(maskProp, "Avatar Mask");

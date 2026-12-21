@@ -284,7 +284,7 @@ Only the areas where the two genuinely diverge - where Mecanim already does the 
 
 ## Honest scope
 
-Honami drives any Animator-based object, and it shines on fast, code-driven action games and on complex or exotic rigs. It is **not** a drop-in Mecanim replacement for every project, though: there's **no runtime Humanoid retargeting** (marketplace Humanoid clips are supported via the offline Humanoid Baker tool), blend trees and blend spaces are **flat motion lists** (no nesting, no Direct mode), and overlays use masked layers (additive / aim-offset is on the roadmap). If your project leans on live cross-skeleton retargeting or deeply nested blend trees, Unity's built-in Animator is still the better fit.
+Honami drives any Animator-based object, and it shines on fast, code-driven action games and on complex or exotic rigs. It is **not** a drop-in Mecanim replacement for every project, though: there's **no runtime Humanoid retargeting** (marketplace Humanoid clips are supported via the offline Humanoid Baker tool), blend trees and blend spaces are **flat motion lists** (no nesting, no Direct mode), and overlays use masked override or additive layers (aim-offset is on the roadmap). If your project leans on live cross-skeleton retargeting or deeply nested blend trees, Unity's built-in Animator is still the better fit.
 
 ## Migrating from Mecanim
 
@@ -327,7 +327,6 @@ Everything lives under **Window ▸ Honami ▸ Tools**:
 Honami is in active beta. In progress and planned:
 
 - **Cinematic Director** - clip-to-clip blending, camera tracks and full cutscene tooling on top of the current sequencer.
-- **Additive** - additive layers for recoil, lean and look/aim overlays.
 - **Inertialization** - velocity-preserving transition blending.
 
 ## Used in production

@@ -57,6 +57,7 @@ namespace HonamiAnimationSystem.Editor
             newLayerProp.FindPropertyRelative("weight").floatValue = srcLayerProp.FindPropertyRelative("weight").floatValue;
             newLayerProp.FindPropertyRelative("avatarMask").objectReferenceValue = srcLayerProp.FindPropertyRelative("avatarMask").objectReferenceValue;
             newLayerProp.FindPropertyRelative("mirror").boolValue = srcLayerProp.FindPropertyRelative("mirror").boolValue;
+            newLayerProp.FindPropertyRelative("blendMode").enumValueIndex = srcLayerProp.FindPropertyRelative("blendMode").enumValueIndex;
             newLayerProp.FindPropertyRelative("parentLayerIndex").intValue = srcParent;
 
             if (srcInherited)
@@ -183,6 +184,7 @@ namespace HonamiAnimationSystem.Editor
             newLayerProp.FindPropertyRelative("weight").floatValue = parentLayerProp.FindPropertyRelative("weight").floatValue;
             newLayerProp.FindPropertyRelative("avatarMask").objectReferenceValue = parentLayerProp.FindPropertyRelative("avatarMask").objectReferenceValue;
             newLayerProp.FindPropertyRelative("mirror").boolValue = parentLayerProp.FindPropertyRelative("mirror").boolValue;
+            newLayerProp.FindPropertyRelative("blendMode").enumValueIndex = parentLayerProp.FindPropertyRelative("blendMode").enumValueIndex;
             newLayerProp.FindPropertyRelative("parentLayerIndex").intValue = parentIdx;
 
             SerializedController.ApplyModifiedProperties();
@@ -224,6 +226,7 @@ namespace HonamiAnimationSystem.Editor
             newLayerProp.FindPropertyRelative("weight").floatValue = srcLayer.weight;
             newLayerProp.FindPropertyRelative("avatarMask").objectReferenceValue = srcLayer.avatarMask;
             newLayerProp.FindPropertyRelative("mirror").boolValue = srcLayer.mirror;
+            newLayerProp.FindPropertyRelative("blendMode").enumValueIndex = (int)srcLayer.blendMode;
             newLayerProp.FindPropertyRelative("parentLayerIndex").intValue = -1;
 
             SerializedController.ApplyModifiedProperties();
