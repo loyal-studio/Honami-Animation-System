@@ -99,9 +99,15 @@ namespace HonamiAnimationSystem.Editor
         }
 
         [UnityEditor.Callbacks.OnOpenAsset(1)]
+#if UNITY_6000_5_OR_NEWER
         public static bool OnOpenAsset(EntityId entityId, int line)
         {
             var obj = EditorUtility.EntityIdToObject(entityId);
+#else
+        public static bool OnOpenAsset(int instanceID, int line)
+        {
+            var obj = EditorUtility.InstanceIDToObject(instanceID);
+#endif
             if (obj is HonamiRuntimeController || obj is HonamiLinkedAnimatorGraph || obj is HonamiControllerProfileGraph)
             {
                 var w = GetWindow<HonamiGraphWindow>();
