@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
 using UnityEngine;
-using HonamiAnimationSystem.Runtime.Core;
 using HonamiAnimationSystem.Runtime.Riggings;
 
 namespace HonamiAnimationSystem.Editor.Riggings
@@ -15,9 +14,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
         private SerializedProperty _poseType;
         private SerializedProperty _poseSpace;
         private SerializedProperty _targets;
-        private SerializedProperty _honamiAnimator;
-        private SerializedProperty _avatar;
-        private SerializedProperty _avatarTargets;
+        private HonamiAvatarTargetList _avatarTargets;
         private SerializedProperty _weight;
         private SerializedProperty _bakeClip;
         private SerializedProperty _bakeFrame;
@@ -69,9 +66,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             _poseType = serializedObject.FindProperty("poseType");
             _poseSpace = serializedObject.FindProperty("poseSpace");
             _targets = serializedObject.FindProperty("targets");
-            _honamiAnimator = serializedObject.FindProperty("honamiAnimator");
-            _avatar = serializedObject.FindProperty("avatar");
-            _avatarTargets = serializedObject.FindProperty("avatarTargets");
+            _avatarTargets = new HonamiAvatarTargetList(serializedObject, DrawAvatarTargetSettings, ApplyAvatarTargetDefaults);
             _weight = serializedObject.FindProperty("weight");
             _bakeClip = serializedObject.FindProperty("bakeClip");
             _bakeFrame = serializedObject.FindProperty("bakeFrame");
@@ -116,7 +111,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             EditorGUILayout.Space(5);
             if (_targetSource.enumValueIndex == (int)HonamiLookAtTargetSource.Avatar)
             {
-                DrawAvatarTargets();
+                _avatarTargets.Draw();
             }
             else
             {
@@ -410,79 +405,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             }
         }
 
-        private void DrawAvatarTargets()
-        {
-            HonamiInspectorGUI.SectionHeader("AVATAR OBJECTS");
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                EditorGUILayout.PropertyField(_honamiAnimator);
-                EditorGUILayout.PropertyField(_avatar);
-
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("Populate From Avatar", GUILayout.Height(24)))
-                    {
-                        PopulateFromAvatar();
-                    }
-
-                    if (GUILayout.Button("Validate Animator", GUILayout.Height(24)))
-                    {
-                        ValidateAnimator();
-                    }
-
-                    if (GUILayout.Button("Clear", GUILayout.Width(70), GUILayout.Height(24)))
-                    {
-                        _avatarTargets.ClearArray();
-                    }
-                }
-            }
-
-            EditorGUILayout.Space(5);
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                int newSize = EditorGUILayout.IntField("Count", _avatarTargets.arraySize);
-                if (newSize != _avatarTargets.arraySize) _avatarTargets.arraySize = newSize;
-
-                for (int i = 0; i < _avatarTargets.arraySize; i++)
-                {
-                    SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(i);
-                    SerializedProperty boneName = element.FindPropertyRelative("boneName");
-                    SerializedProperty bonePath = element.FindPropertyRelative("bonePath");
-                    string label = !string.IsNullOrEmpty(boneName.stringValue) ? boneName.stringValue : bonePath.stringValue;
-                    if (string.IsNullOrEmpty(label)) label = $"Avatar Bone {i}";
-
-                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                    {
-                        using (new EditorGUILayout.HorizontalScope())
-                        {
-                            element.isExpanded = EditorGUILayout.Foldout(element.isExpanded, label, true);
-                            if (GUILayout.Button("Remove", EditorStyles.miniButton, GUILayout.Width(70)))
-                            {
-                                _avatarTargets.DeleteArrayElementAtIndex(i);
-                                break;
-                            }
-                        }
-
-                        if (element.isExpanded)
-                        {
-                            EditorGUILayout.PropertyField(element.FindPropertyRelative("enabled"));
-                            EditorGUILayout.PropertyField(boneName);
-                            EditorGUILayout.PropertyField(bonePath);
-                            DrawAvatarTargetSettings(element);
-                        }
-                    }
-                }
-
-                if (GUILayout.Button("Add Bone", GUILayout.Height(25)))
-                {
-                    _avatarTargets.InsertArrayElementAtIndex(_avatarTargets.arraySize);
-                    SerializedProperty newElement = _avatarTargets.GetArrayElementAtIndex(_avatarTargets.arraySize - 1);
-                    SetDefaultAvatarTarget(newElement, string.Empty, string.Empty);
-                }
-            }
-        }
-
-        private void DrawAvatarTargetSettings(SerializedProperty prop)
+        private static void DrawAvatarTargetSettings(SerializedProperty prop)
         {
             EditorGUILayout.Space(2);
             using (new EditorGUI.IndentLevelScope())
@@ -498,87 +421,8 @@ namespace HonamiAnimationSystem.Editor.Riggings
             }
         }
 
-        private void PopulateFromAvatar()
+        private static void ApplyAvatarTargetDefaults(SerializedProperty prop)
         {
-            HonamiAvatar sourceAvatar = _avatar.objectReferenceValue as HonamiAvatar;
-            if (sourceAvatar == null && _honamiAnimator.objectReferenceValue is HonamiAnimator animator)
-                sourceAvatar = animator.Avatar;
-
-            if (sourceAvatar == null)
-            {
-                Debug.LogWarning("HonamiPoseConstraint: assign a Honami Avatar or a Honami Animator with Avatar first.");
-                return;
-            }
-
-            _avatarTargets.ClearArray();
-            for (int i = 0; i < sourceAvatar.bones.Count; i++)
-            {
-                var bone = sourceAvatar.bones[i];
-                if (!bone.enabled) continue;
-
-                _avatarTargets.InsertArrayElementAtIndex(_avatarTargets.arraySize);
-                SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(_avatarTargets.arraySize - 1);
-                SetDefaultAvatarTarget(element, bone.boneName, bone.bonePath);
-            }
-        }
-
-        private void ValidateAnimator()
-        {
-            HonamiAnimator animator = _honamiAnimator.objectReferenceValue as HonamiAnimator;
-            if (animator == null)
-            {
-                Debug.LogWarning("HonamiPoseConstraint: assign Honami Animator to validate avatar bone paths.");
-                return;
-            }
-
-            Transform root = animator.transform;
-            animator.TryGetComponent(out HonamiBoneReplacer replacer);
-
-            int resolved = 0;
-            int missing = 0;
-
-            for (int i = 0; i < _avatarTargets.arraySize; i++)
-            {
-                SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(i);
-                if (!element.FindPropertyRelative("enabled").boolValue) continue;
-
-                string boneName = element.FindPropertyRelative("boneName").stringValue;
-                string bonePath = element.FindPropertyRelative("bonePath").stringValue;
-                Transform bone = null;
-
-                if (replacer != null)
-                {
-                    bone = replacer.GetReplacement(boneName);
-                    if (bone == null && replacer.disableUnreplacedBones)
-                    {
-                        missing++;
-                        Debug.LogWarning($"HonamiPoseConstraint: '{boneName}' is disabled by HonamiBoneReplacer because it has no replacement.", animator);
-                        continue;
-                    }
-                }
-
-                if (bone == null)
-                    bone = string.IsNullOrEmpty(bonePath) ? root : root.Find(bonePath);
-
-                if (bone != null)
-                {
-                    resolved++;
-                }
-                else
-                {
-                    missing++;
-                    Debug.LogWarning($"HonamiPoseConstraint: missing avatar bone '{boneName}' at path '{bonePath}'.", animator);
-                }
-            }
-
-            Debug.Log($"HonamiPoseConstraint: avatar validation finished. Resolved: {resolved}, Missing: {missing}.", animator);
-        }
-
-        private static void SetDefaultAvatarTarget(SerializedProperty prop, string boneName, string bonePath)
-        {
-            prop.FindPropertyRelative("enabled").boolValue = true;
-            prop.FindPropertyRelative("boneName").stringValue = boneName;
-            prop.FindPropertyRelative("bonePath").stringValue = bonePath;
             prop.FindPropertyRelative("target").objectReferenceValue = null;
             prop.FindPropertyRelative("positionOffset").vector3Value = Vector3.zero;
             prop.FindPropertyRelative("rotationOffset").vector3Value = Vector3.zero;
@@ -608,7 +452,29 @@ namespace HonamiAnimationSystem.Editor.Riggings
             if (showBox) EditorGUILayout.EndVertical();
         }
 
-
+        private void ClearMultiDrag()
+        {
+            _multiDragIndices.Clear();
+            _multiDragStartPosOffsets.Clear();
+            _multiDragStartRotOffsets.Clear();
+            _multiDragStartBasePos.Clear();
+            _multiDragStartBaseRot.Clear();
+            _multiDragStartBaseLocalPos.Clear();
+            _multiDragStartBaseLocalRot.Clear();
+            _multiDragStartTargetPos.Clear();
+            _multiDragStartTargetRot.Clear();
+            _multiDragStartTargetLocalPos.Clear();
+            _multiDragStartTargetLocalRot.Clear();
+            _multiDragStartHasTarget.Clear();
+            _multiDragStartHasParent.Clear();
+            _multiDragStartParentMatrix.Clear();
+            _multiDragStartParentRot.Clear();
+            _multiDragStartParentPos.Clear();
+            _multiDragStartPoseWorldPos.Clear();
+            _multiDragStartPoseWorldRot.Clear();
+            _multiDragStartBones.Clear();
+            _multiDragStartBoneSet.Clear();
+        }
 
         private void OnSceneGUI()
         {
@@ -628,26 +494,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             {
                 if (!_isDragging && _selectedTargetIndices.Count > 0)
                 {
-                    _multiDragIndices.Clear();
-                    _multiDragStartPosOffsets.Clear();
-                    _multiDragStartRotOffsets.Clear();
-                    _multiDragStartBasePos.Clear();
-                    _multiDragStartBaseRot.Clear();
-                    _multiDragStartBaseLocalPos.Clear();
-                    _multiDragStartBaseLocalRot.Clear();
-                    _multiDragStartTargetPos.Clear();
-                    _multiDragStartTargetRot.Clear();
-                    _multiDragStartTargetLocalPos.Clear();
-                    _multiDragStartTargetLocalRot.Clear();
-                    _multiDragStartHasTarget.Clear();
-                    _multiDragStartHasParent.Clear();
-                    _multiDragStartParentMatrix.Clear();
-                    _multiDragStartParentRot.Clear();
-                    _multiDragStartParentPos.Clear();
-                    _multiDragStartPoseWorldPos.Clear();
-                    _multiDragStartPoseWorldRot.Clear();
-                    _multiDragStartBones.Clear();
-                    _multiDragStartBoneSet.Clear();
+                    ClearMultiDrag();
                     foreach (int idx in _selectedTargetIndices)
                     {
                         if (idx >= 0 && idx < count)
@@ -848,26 +695,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
                 {
                     UnityEditor.PrefabUtility.RecordPrefabInstancePropertyModifications(constraint);
                     _isDragging = false;
-                    _multiDragIndices.Clear();
-                    _multiDragStartPosOffsets.Clear();
-                    _multiDragStartRotOffsets.Clear();
-                    _multiDragStartBasePos.Clear();
-                    _multiDragStartBaseRot.Clear();
-                    _multiDragStartBaseLocalPos.Clear();
-                    _multiDragStartBaseLocalRot.Clear();
-                    _multiDragStartTargetPos.Clear();
-                    _multiDragStartTargetRot.Clear();
-                    _multiDragStartTargetLocalPos.Clear();
-                    _multiDragStartTargetLocalRot.Clear();
-                    _multiDragStartHasTarget.Clear();
-                    _multiDragStartHasParent.Clear();
-                    _multiDragStartParentMatrix.Clear();
-                    _multiDragStartParentRot.Clear();
-                    _multiDragStartParentPos.Clear();
-                    _multiDragStartPoseWorldPos.Clear();
-                    _multiDragStartPoseWorldRot.Clear();
-                    _multiDragStartBones.Clear();
-                    _multiDragStartBoneSet.Clear();
+                    ClearMultiDrag();
                 }
                 _isDragging = false;
             }
@@ -1075,12 +903,12 @@ namespace HonamiAnimationSystem.Editor.Riggings
                                 if (isAdditive)
                                 {
                                     if (movingPos) finalPosOffset = _multiDragStartHasTarget[m] ? m_desiredWorldPos - _multiDragStartBasePos[m] - _multiDragStartTargetPos[m] : m_desiredWorldPos - _multiDragStartBasePos[m];
-                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartBaseRot[m] * _multiDragStartTargetRot[m]) * m_desiredWorldRot : Quaternion.Inverse(_multiDragStartBaseRot[m]) * m_desiredWorldRot; finalRotOffset = GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
+                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartBaseRot[m] * _multiDragStartTargetRot[m]) * m_desiredWorldRot : Quaternion.Inverse(_multiDragStartBaseRot[m]) * m_desiredWorldRot; finalRotOffset = HonamiPoseClipBaker.GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
                                 }
                                 else
                                 {
                                     if (movingPos) finalPosOffset = _multiDragStartHasTarget[m] ? m_desiredWorldPos - _multiDragStartTargetPos[m] : m_desiredWorldPos;
-                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartTargetRot[m]) * m_desiredWorldRot : m_desiredWorldRot; finalRotOffset = GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
+                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartTargetRot[m]) * m_desiredWorldRot : m_desiredWorldRot; finalRotOffset = HonamiPoseClipBaker.GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
                                 }
                             }
                             else
@@ -1091,12 +919,12 @@ namespace HonamiAnimationSystem.Editor.Riggings
                                 if (isAdditive)
                                 {
                                     if (movingPos) finalPosOffset = _multiDragStartHasTarget[m] ? localPos - _multiDragStartBaseLocalPos[m] - _multiDragStartTargetLocalPos[m] : localPos - _multiDragStartBaseLocalPos[m];
-                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartBaseLocalRot[m] * _multiDragStartTargetLocalRot[m]) * localRot : Quaternion.Inverse(_multiDragStartBaseLocalRot[m]) * localRot; finalRotOffset = GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
+                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartBaseLocalRot[m] * _multiDragStartTargetLocalRot[m]) * localRot : Quaternion.Inverse(_multiDragStartBaseLocalRot[m]) * localRot; finalRotOffset = HonamiPoseClipBaker.GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
                                 }
                                 else
                                 {
                                     if (movingPos) finalPosOffset = _multiDragStartHasTarget[m] ? localPos - _multiDragStartTargetLocalPos[m] : localPos;
-                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartTargetLocalRot[m]) * localRot : localRot; finalRotOffset = GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
+                                    if (movingRot) { Quaternion deltaQuat = _multiDragStartHasTarget[m] ? Quaternion.Inverse(_multiDragStartTargetLocalRot[m]) * localRot : localRot; finalRotOffset = HonamiPoseClipBaker.GetContinuousEuler(_multiDragStartRotOffsets[m], deltaQuat); }
                                 }
                             }
 
@@ -1116,35 +944,6 @@ namespace HonamiAnimationSystem.Editor.Riggings
                     }
                 }
             }
-        }
-
-        private Vector3 GetContinuousEuler(Vector3 oldEuler, Quaternion newRotation)
-        {
-            Vector3 newEuler = newRotation.eulerAngles;
-
-            // Generate the mathematically equivalent alternative Euler representation for Unity (Z-X-Y order)
-            Vector3 altEuler = new Vector3(
-                180f - newEuler.x,
-                newEuler.y + 180f,
-                newEuler.z + 180f
-            );
-
-            // Normalize both to be closest to oldEuler in terms of 360 degree wrapping
-            newEuler.x = newEuler.x + Mathf.Round((oldEuler.x - newEuler.x) / 360f) * 360f;
-            newEuler.y = newEuler.y + Mathf.Round((oldEuler.y - newEuler.y) / 360f) * 360f;
-            newEuler.z = newEuler.z + Mathf.Round((oldEuler.z - newEuler.z) / 360f) * 360f;
-
-            altEuler.x = altEuler.x + Mathf.Round((oldEuler.x - altEuler.x) / 360f) * 360f;
-            altEuler.y = altEuler.y + Mathf.Round((oldEuler.y - altEuler.y) / 360f) * 360f;
-            altEuler.z = altEuler.z + Mathf.Round((oldEuler.z - altEuler.z) / 360f) * 360f;
-
-            // Choose the one that minimizes the distance to oldEuler
-            if (Vector3.Distance(oldEuler, altEuler) < Vector3.Distance(oldEuler, newEuler))
-            {
-                return altEuler;
-            }
-
-            return newEuler;
         }
     }
 }

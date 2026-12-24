@@ -11,7 +11,7 @@ namespace HonamiAnimationSystem.Editor
 {
     public sealed partial class HonamiGraphWindow
     {
-       public void SetLayer(int index)
+        public void SetLayer(int index)
         {
             CurrentLayerIndex = index;
             RefreshActiveLayerView();
@@ -134,36 +134,41 @@ namespace HonamiAnimationSystem.Editor
                 EditorUtility.SetDirty(ns);
             }
 
-            foreach (var g in Controller.groups.Where(g => g.layerIndex == srcIdx).ToList())
-                Controller.groups.Add(new HonamiGroupData
-                {
-                    title = g.title,
-                    position = g.position,
-                    size = g.size,
-                    layerIndex = newIdx,
-                    containedNodes = g.containedNodes.Select(id => guidMap.TryGetValue(id, out string ng2) ? ng2 : RemapInheritedGuidForDuplicate(id, srcIdx, newIdx)).ToList()
-                });
-
-            foreach (var sn in Controller.stickyNotes.Where(sn => sn.layerIndex == srcIdx).ToList())
-                Controller.stickyNotes.Add(new HonamiStickyNoteData
-                {
-                    title = sn.title,
-                    contents = sn.contents,
-                    position = sn.position,
-                    size = sn.size,
-                    layerIndex = newIdx,
-                    themeColor = sn.themeColor
-                });
+            CopyGroupsAndNotes(Controller, srcIdx, newIdx, id => guidMap.TryGetValue(id, out string ng2) ? ng2 : RemapInheritedGuidForDuplicate(id, srcIdx, newIdx));
 
             EditorUtility.SetDirty(Controller);
             HonamiGraphView.DeferredSave();
 
             Controller.ClearEffectiveStateCache();
 
-           CurrentLayerIndex = newIdx;
+            CurrentLayerIndex = newIdx;
             var srcName = srcLayerProp.FindPropertyRelative("name").stringValue;
             RefreshActiveLayerView();
             HonamiNotificationPanel.ShowGlobal("Layer Duplicated", $"Layer '{srcName}' duplicated.", HonamiNotificationType.Success);
+        }
+
+        private void CopyGroupsAndNotes(HonamiController source, int sourceLayer, int targetLayer, Func<string, string> remapNode)
+        {
+            foreach (var g in source.groups.Where(g => g.layerIndex == sourceLayer).ToList())
+                Controller.groups.Add(new HonamiGroupData
+                {
+                    title = g.title,
+                    position = g.position,
+                    size = g.size,
+                    layerIndex = targetLayer,
+                    containedNodes = g.containedNodes.Select(remapNode).ToList()
+                });
+
+            foreach (var sn in source.stickyNotes.Where(sn => sn.layerIndex == sourceLayer).ToList())
+                Controller.stickyNotes.Add(new HonamiStickyNoteData
+                {
+                    title = sn.title,
+                    contents = sn.contents,
+                    position = sn.position,
+                    size = sn.size,
+                    layerIndex = targetLayer,
+                    themeColor = sn.themeColor
+                });
         }
 
         public void CreateInheritedLayer(int parentIdx)
@@ -192,7 +197,7 @@ namespace HonamiAnimationSystem.Editor
             EditorUtility.SetDirty(Controller);
             HonamiGraphView.DeferredSave();
 
-           CurrentLayerIndex = newIdx;
+            CurrentLayerIndex = newIdx;
             RefreshActiveLayerView();
             HonamiNotificationPanel.ShowGlobal("Inherited Layer Added", $"Layer now inherits from '{Controller.layers[parentIdx].name}'.", HonamiNotificationType.Success);
         }
@@ -349,33 +354,14 @@ namespace HonamiAnimationSystem.Editor
                 EditorUtility.SetDirty(ns);
             }
 
-            foreach (var g in ClipboardController.groups.Where(g => g.layerIndex == ClipboardLayerIndex).ToList())
-                Controller.groups.Add(new HonamiGroupData
-                {
-                    title = g.title,
-                    position = g.position,
-                    size = g.size,
-                    layerIndex = newIdx,
-                    containedNodes = g.containedNodes.Select(id => guidMap.TryGetValue(id, out string ng2) ? ng2 : id).ToList()
-                });
-
-            foreach (var sn in ClipboardController.stickyNotes.Where(sn => sn.layerIndex == ClipboardLayerIndex).ToList())
-                Controller.stickyNotes.Add(new HonamiStickyNoteData
-                {
-                    title = sn.title,
-                    contents = sn.contents,
-                    position = sn.position,
-                    size = sn.size,
-                    layerIndex = newIdx,
-                    themeColor = sn.themeColor
-                });
+            CopyGroupsAndNotes(ClipboardController, ClipboardLayerIndex, newIdx, id => guidMap.TryGetValue(id, out string ng2) ? ng2 : id);
 
             EditorUtility.SetDirty(Controller);
             HonamiGraphView.DeferredSave();
 
             Controller.ClearEffectiveStateCache();
 
-           CurrentLayerIndex = newIdx;
+            CurrentLayerIndex = newIdx;
             RefreshActiveLayerView();
             HonamiNotificationPanel.ShowGlobal("Layer Pasted", $"Layer '{srcLayer.name}' pasted successfully.", HonamiNotificationType.Success);
         }

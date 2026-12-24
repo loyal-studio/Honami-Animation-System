@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.UIElements;
 
 namespace HonamiAnimationSystem.Editor.BlendTree
 {
@@ -10,7 +9,6 @@ namespace HonamiAnimationSystem.Editor.BlendTree
         private readonly List<BlendTreeMotionCard> _motionNodes = new();
         private BlendTreeOutputCard _outputNode;
         private BlendTreeGraphEdges _edges;
-        private Vector2 _lastOutputSize;
 
         private void BuildCanvasArea()
         {
@@ -37,7 +35,6 @@ namespace HonamiAnimationSystem.Editor.BlendTree
             _motionNodes.Clear();
             _outputNode = null;
             _edges = null;
-            _lastOutputSize = _state.OutputNodeMeasuredSize;
 
             if (_state.Node == null) return;
 
@@ -54,7 +51,7 @@ namespace HonamiAnimationSystem.Editor.BlendTree
             for (int i = 0; i < motions.Count; i++)
             {
                 var motionProp = motionsProp.GetArrayElementAtIndex(i);
-                var nodeView = new BlendTreeMotionCard(motionProp, motions[i], i, motions.Count, _state, OnNodePositionChanged, RemoveMotion);
+                var nodeView = new BlendTreeMotionCard(motionProp, motions[i], i, motions.Count, RemoveMotion);
 
                 _canvas.ContentContainer.Add(nodeView);
                 _motionNodes.Add(nodeView);

@@ -526,7 +526,6 @@ namespace HonamiAnimationSystem.Editor.Windows
                 {
                     if (!bone.TryGetComponent<Collider>(out var col))
                     {
-                        string nameLower = bone.name.ToLower();
                         BoneBoundsInfo boundsInfo = new BoneBoundsInfo { isValid = false };
 
                         if (buildMode == RagdollBuildMode.ExactMeshBounds)
@@ -559,8 +558,8 @@ namespace HonamiAnimationSystem.Editor.Windows
                                 CapsuleCollider cap = (CapsuleCollider)col;
 
                                 int dirIndex = GetBoneDirectionIndex(bone);
-                                float maxDim = 0f;
-                                float radius = 0f;
+                                float maxDim;
+                                float radius;
 
                                 if (dirIndex == 0) { maxDim = size.x; radius = Mathf.Max(size.y, size.z) * 0.5f; }
                                 else if (dirIndex == 1) { maxDim = size.y; radius = Mathf.Max(size.x, size.z) * 0.5f; }
@@ -718,7 +717,7 @@ namespace HonamiAnimationSystem.Editor.Windows
                                 contactDistance = 5f
                             };
 
-                            ConfigureJointAxes(joint, bone, rParent, boneType);
+                            ConfigureJointAxes(joint, bone);
                         }
                     }
                 }
@@ -727,7 +726,7 @@ namespace HonamiAnimationSystem.Editor.Windows
             Debug.Log("[Honami] Ragdoll built.");
         }
 
-        private void ConfigureJointAxes(CharacterJoint joint, Transform bone, Transform parentBone, BoneType boneType)
+        private void ConfigureJointAxes(CharacterJoint joint, Transform bone)
         {
             Transform child = GetMainChildBone(bone);
             Vector3 worldBoneDir;

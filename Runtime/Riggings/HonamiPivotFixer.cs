@@ -353,18 +353,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             if (_nativeParams.IsCreated)
             {
                 float effectiveWeight = (enabled && gameObject.activeInHierarchy) ? EffectiveWeight : 0f;
-                _nativeParams[0] = effectiveWeight;
-                _nativeParams[1] = (float)fixMode;
-                _nativeParams[2] = fixPositionX ? 1f : 0f;
-                _nativeParams[3] = fixPositionY ? 1f : 0f;
-                _nativeParams[4] = fixPositionZ ? 1f : 0f;
-                _nativeParams[5] = fixRotationX ? 1f : 0f;
-                _nativeParams[6] = fixRotationY ? 1f : 0f;
-                _nativeParams[7] = fixRotationZ ? 1f : 0f;
-                _nativeParams[8] = axisSpace == Space.World ? 0f : 1f;
-                _nativeParams[9] = invertOffset ? -offsetMultiplier : offsetMultiplier;
-                _nativeParams[10] = blockPosition != HonamiBlockMode.None ? 1f : 0f;
-                _nativeParams[11] = blockRotation != HonamiBlockMode.None ? 1f : 0f;
+                WriteParameters(effectiveWeight);
             }
 
             if (_playable.IsValid())
@@ -375,6 +364,22 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                 job.parameters = _nativeParams;
                 _playable.SetJobData(job);
             }
+        }
+
+        private void WriteParameters(float effectiveWeight)
+        {
+            _nativeParams[0] = effectiveWeight;
+            _nativeParams[1] = (float)fixMode;
+            _nativeParams[2] = fixPositionX ? 1f : 0f;
+            _nativeParams[3] = fixPositionY ? 1f : 0f;
+            _nativeParams[4] = fixPositionZ ? 1f : 0f;
+            _nativeParams[5] = fixRotationX ? 1f : 0f;
+            _nativeParams[6] = fixRotationY ? 1f : 0f;
+            _nativeParams[7] = fixRotationZ ? 1f : 0f;
+            _nativeParams[8] = axisSpace == Space.World ? 0f : 1f;
+            _nativeParams[9] = invertOffset ? -offsetMultiplier : offsetMultiplier;
+            _nativeParams[10] = blockPosition != HonamiBlockMode.None ? 1f : 0f;
+            _nativeParams[11] = blockRotation != HonamiBlockMode.None ? 1f : 0f;
         }
 
         protected override void OnEnable()
@@ -426,58 +431,48 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             Vector3 lockPos = useCustomLockPosition ? customLockPosition : _restLocalPos;
             Quaternion lockRot = useCustomLockRotation ? Quaternion.Euler(customLockRotation) : _restLocalRot;
 
-            if (blockPosition == HonamiBlockMode.None)
-            {
-                _animLocalPos = Sanitize(target.localPosition, lockPos);
-            }
-            else if (blockPosition == HonamiBlockMode.Static)
-            {
-                _animLocalPos = lockPos;
-                if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                _animLocalPos = Sanitize(_animLocalPos, lockPos);
-            }
-            else if (blockPosition == HonamiBlockMode.SnapToPivot)
-            {
-                _animLocalPos = parent != null ? parent.InverseTransformPoint(pivot.position) : pivot.position;
-                if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                _animLocalPos = Sanitize(_animLocalPos, lockPos);
-            }
-            else if (blockPosition == HonamiBlockMode.KeepOffset)
-            {
-                Vector3 worldPos = pivot.TransformPoint(_restPivotOffsetPos);
-                _animLocalPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
-                if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                _animLocalPos = Sanitize(_animLocalPos, lockPos);
-            }
-
-            if (blockRotation == HonamiBlockMode.None)
-            {
-                _animLocalRot = Sanitize(target.localRotation);
-            }
-            else if (blockRotation == HonamiBlockMode.Static)
-            {
-                _animLocalRot = lockRot;
-                if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                _animLocalRot = Sanitize(_animLocalRot);
-            }
-            else if (blockRotation == HonamiBlockMode.SnapToPivot)
-            {
-                _animLocalRot = parentRotInv * pivot.rotation;
-                if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                _animLocalRot = Sanitize(_animLocalRot);
-            }
-            else if (blockRotation == HonamiBlockMode.KeepOffset)
-            {
-                _animLocalRot = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
-                if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                _animLocalRot = Sanitize(_animLocalRot);
-            }
+            _animLocalPos = Sanitize(SampleLocalPosition(parent, lockPos), lockPos);
+            _animLocalRot = Sanitize(SampleLocalRotation(parentRotInv, lockRot));
 
             _lastSetLocalPos = _animLocalPos;
             _lastSetLocalRot = _animLocalRot;
             _initialized = true;
             _forceReset = false;
         }
+
+        private Vector3 SampleLocalPosition(Transform parent, Vector3 lockPos)
+        {
+            if (blockPosition == HonamiBlockMode.None) return target.localPosition;
+
+            Vector3 position = lockPos;
+            if (blockPosition != HonamiBlockMode.Static)
+            {
+                Vector3 world = blockPosition == HonamiBlockMode.SnapToPivot ? pivot.position : pivot.TransformPoint(_restPivotOffsetPos);
+                position = parent != null ? parent.InverseTransformPoint(world) : world;
+            }
+
+            if (applyAnimationDelta) position += target.localPosition - _restLocalPos;
+            return position;
+        }
+
+        private Quaternion SampleLocalRotation(Quaternion parentRotInv, Quaternion lockRot)
+        {
+            if (blockRotation == HonamiBlockMode.None) return target.localRotation;
+
+            Quaternion rotation = lockRot;
+            if (blockRotation == HonamiBlockMode.SnapToPivot) rotation = parentRotInv * pivot.rotation;
+            else if (blockRotation == HonamiBlockMode.KeepOffset) rotation = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
+
+            if (applyAnimationDelta) rotation = rotation * (target.localRotation * Quaternion.Inverse(_restLocalRot));
+            return rotation;
+        }
+
+        // An unblocked channel is resampled only when something else moved the target since our last write.
+        private bool ShouldSamplePosition(bool restart)
+            => restart || blockPosition != HonamiBlockMode.None || (target.localPosition - _lastSetLocalPos).sqrMagnitude > 1e-6f;
+
+        private bool ShouldSampleRotation(bool restart)
+            => restart || blockRotation != HonamiBlockMode.None || Quaternion.Angle(target.localRotation, _lastSetLocalRot) > 0.01f;
 
         public override Playable CreatePlayable(Animator animator, PlayableGraph graph)
         {
@@ -502,15 +497,10 @@ namespace HonamiAnimationSystem.Runtime.Riggings
 
             TransformStreamHandle pivotH = default;
             int hasPivot = 0;
-            try 
+            if (pivot.IsChildOf(animator.transform))
             {
                 pivotH = animator.BindStreamTransform(pivot);
                 hasPivot = 1;
-            }
-            catch 
-            {
-                // Pivot is likely not in the Animator hierarchy, handle gracefully
-                hasPivot = 0;
             }
 
             var job = new HonamiPivotFixerJob
@@ -567,12 +557,12 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                         job.parentHandle = animator.BindStreamTransform(target.parent);
                         job.hasParent = 1;
                     }
-                    try 
+                    if (pivot.IsChildOf(animator.transform))
                     {
                         job.pivotHandle = animator.BindStreamTransform(pivot);
                         job.hasPivot = 1;
                     }
-                    catch 
+                    else
                     {
                         job.hasPivot = 0;
                     }
@@ -589,99 +579,12 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             Vector3 lockPos = useCustomLockPosition ? customLockPosition : _restLocalPos;
             Quaternion lockRot = useCustomLockRotation ? Quaternion.Euler(customLockRotation) : _restLocalRot;
 
-            if (!_initialized || _forceReset)
-            {
-                if (blockPosition == HonamiBlockMode.None)
-                {
-                    _animLocalPos = target.localPosition;
-                }
-                else if (blockPosition == HonamiBlockMode.Static)
-                {
-                    _animLocalPos = lockPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(pivot.position) : pivot.position;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.KeepOffset)
-                {
-                    Vector3 worldPos = pivot.TransformPoint(_restPivotOffsetPos);
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
+            bool restart = !_initialized || _forceReset;
+            if (ShouldSamplePosition(restart)) _animLocalPos = SampleLocalPosition(parent, lockPos);
+            if (ShouldSampleRotation(restart)) _animLocalRot = SampleLocalRotation(parentRotInv, lockRot);
 
-                if (blockRotation == HonamiBlockMode.None)
-                {
-                    _animLocalRot = target.localRotation;
-                }
-                else if (blockRotation == HonamiBlockMode.Static)
-                {
-                    _animLocalRot = lockRot;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-                else if (blockRotation == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalRot = parentRotInv * pivot.rotation;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-                else if (blockRotation == HonamiBlockMode.KeepOffset)
-                {
-                    _animLocalRot = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-
-                _initialized = true;
-                _forceReset = false;
-            }
-            else
-            {
-                if (blockPosition == HonamiBlockMode.None)
-                {
-                    float posDiff = (target.localPosition - _lastSetLocalPos).sqrMagnitude;
-                    if (posDiff > 1e-6f)
-                        _animLocalPos = target.localPosition;
-                }
-                else if (blockPosition == HonamiBlockMode.Static)
-                {
-                    _animLocalPos = lockPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(pivot.position) : pivot.position;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.KeepOffset)
-                {
-                    Vector3 worldPos = pivot.TransformPoint(_restPivotOffsetPos);
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                }
-
-                if (blockRotation == HonamiBlockMode.None)
-                {
-                    float rotDiff = Quaternion.Angle(target.localRotation, _lastSetLocalRot);
-                    if (rotDiff > 0.01f)
-                        _animLocalRot = target.localRotation;
-                }
-                else if (blockRotation == HonamiBlockMode.Static)
-                {
-                    _animLocalRot = lockRot;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-                else if (blockRotation == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalRot = parentRotInv * pivot.rotation;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-                else if (blockRotation == HonamiBlockMode.KeepOffset)
-                {
-                    _animLocalRot = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                }
-            }
+            _initialized = true;
+            _forceReset = false;
 
             _nativeComputedLocalPos[0] = _animLocalPos;
             _nativeComputedLocalRot[0] = _animLocalRot;
@@ -692,18 +595,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             _nativePositionOffset[0] = positionOffset;
             _nativeRotationOffset[0] = rotationOffset;
 
-            _nativeParams[0] = effectiveWeight;
-            _nativeParams[1] = (float)fixMode;
-            _nativeParams[2] = fixPositionX ? 1f : 0f;
-            _nativeParams[3] = fixPositionY ? 1f : 0f;
-            _nativeParams[4] = fixPositionZ ? 1f : 0f;
-            _nativeParams[5] = fixRotationX ? 1f : 0f;
-            _nativeParams[6] = fixRotationY ? 1f : 0f;
-            _nativeParams[7] = fixRotationZ ? 1f : 0f;
-            _nativeParams[8] = axisSpace == Space.World ? 0f : 1f;
-            _nativeParams[9] = invertOffset ? -offsetMultiplier : offsetMultiplier;
-            _nativeParams[10] = blockPosition != HonamiBlockMode.None ? 1f : 0f;
-            _nativeParams[11] = blockRotation != HonamiBlockMode.None ? 1f : 0f;
+            WriteParameters(effectiveWeight);
 
             _lastSetLocalPos = _animLocalPos;
             _lastSetLocalRot = _animLocalRot;
@@ -732,111 +624,19 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             Vector3 lockPos = useCustomLockPosition ? Sanitize(customLockPosition, Vector3.zero) : _restLocalPos;
             Quaternion lockRot = useCustomLockRotation ? Sanitize(Quaternion.Euler(customLockRotation)) : _restLocalRot;
 
-            if (!_initialized || _forceReset)
+            bool restart = !_initialized || _forceReset;
+            if (ShouldSamplePosition(restart))
             {
-                if (blockPosition == HonamiBlockMode.None)
-                {
-                    _animLocalPos = Sanitize(target.localPosition, lockPos);
-                }
-                else if (blockPosition == HonamiBlockMode.Static)
-                {
-                    _animLocalPos = lockPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, lockPos);
-                }
-                else if (blockPosition == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(pivot.position) : pivot.position;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, lockPos);
-                }
-                else if (blockPosition == HonamiBlockMode.KeepOffset)
-                {
-                    Vector3 worldPos = pivot.TransformPoint(_restPivotOffsetPos);
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, lockPos);
-                }
+                Vector3 fallback = lockPos;
+                if (!restart && blockPosition == HonamiBlockMode.None) fallback = _animLocalPos;
+                else if (!restart && blockPosition != HonamiBlockMode.Static) fallback = _lastSetLocalPos;
 
-                if (blockRotation == HonamiBlockMode.None)
-                {
-                    _animLocalRot = Sanitize(target.localRotation);
-                }
-                else if (blockRotation == HonamiBlockMode.Static)
-                {
-                    _animLocalRot = lockRot;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-                else if (blockRotation == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalRot = parentRotInv * pivot.rotation;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-                else if (blockRotation == HonamiBlockMode.KeepOffset)
-                {
-                    _animLocalRot = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-
-                _initialized = true;
-                _forceReset = false;
+                _animLocalPos = Sanitize(SampleLocalPosition(parent, lockPos), fallback);
             }
-            else
-            {
-                if (blockPosition == HonamiBlockMode.None)
-                {
-                    float posDiff = (target.localPosition - _lastSetLocalPos).sqrMagnitude;
-                    if (posDiff > 1e-6f)
-                        _animLocalPos = Sanitize(target.localPosition, _animLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.Static)
-                {
-                    _animLocalPos = lockPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, lockPos);
-                }
-                else if (blockPosition == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(pivot.position) : pivot.position;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, _lastSetLocalPos);
-                }
-                else if (blockPosition == HonamiBlockMode.KeepOffset)
-                {
-                    Vector3 worldPos = pivot.TransformPoint(_restPivotOffsetPos);
-                    _animLocalPos = parent != null ? parent.InverseTransformPoint(worldPos) : worldPos;
-                    if (applyAnimationDelta) _animLocalPos += (target.localPosition - _restLocalPos);
-                    _animLocalPos = Sanitize(_animLocalPos, _lastSetLocalPos);
-                }
+            if (ShouldSampleRotation(restart)) _animLocalRot = Sanitize(SampleLocalRotation(parentRotInv, lockRot));
 
-                if (blockRotation == HonamiBlockMode.None)
-                {
-                    float rotDiff = Quaternion.Angle(target.localRotation, _lastSetLocalRot);
-                    if (rotDiff > 0.01f)
-                        _animLocalRot = Sanitize(target.localRotation);
-                }
-                else if (blockRotation == HonamiBlockMode.Static)
-                {
-                    _animLocalRot = lockRot;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-                else if (blockRotation == HonamiBlockMode.SnapToPivot)
-                {
-                    _animLocalRot = parentRotInv * pivot.rotation;
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-                else if (blockRotation == HonamiBlockMode.KeepOffset)
-                {
-                    _animLocalRot = parentRotInv * (pivot.rotation * _restPivotOffsetRot);
-                    if (applyAnimationDelta) _animLocalRot = _animLocalRot * (target.localRotation * Quaternion.Inverse(_restLocalRot));
-                    _animLocalRot = Sanitize(_animLocalRot);
-                }
-            }
+            _initialized = true;
+            _forceReset = false;
 
             target.localPosition = _animLocalPos;
             target.localRotation = _animLocalRot;

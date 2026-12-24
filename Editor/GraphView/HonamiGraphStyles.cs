@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -164,6 +165,21 @@ namespace HonamiAnimationSystem.Editor
             b.Add(lbl);
 
             return b;
+        }
+
+        internal static VisualElement SaveRow(Action onSave)
+        {
+            var row = Row();
+            row.style.justifyContent = Justify.Center;
+            row.style.marginTop = 10;
+            row.style.flexShrink = 0;
+
+            var button = new Button(onSave) { text = "Save Asset" };
+            button.style.height = 28;
+            button.style.paddingLeft = button.style.paddingRight = 14;
+            button.style.unityFontStyleAndWeight = FontStyle.Bold;
+            row.Add(button);
+            return row;
         }
 
         public static Foldout Foldout(string title, bool expanded = true)

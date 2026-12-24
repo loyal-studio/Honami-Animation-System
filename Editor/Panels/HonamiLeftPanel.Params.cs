@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
@@ -64,12 +63,11 @@ namespace HonamiAnimationSystem.Editor
             hdr.Add(addBtn);
             _paramsContent.Add(hdr);
 
-            int globalIndex = 0;
             var paramsProp = sc.FindProperty("parameters");
             if (paramsProp != null)
             {
                 for (int i = 0; i < paramsProp.arraySize; i++)
-                    BuildParamRow(sc, paramsProp, i, globalIndex++, isOverride);
+                    BuildParamRow(sc, paramsProp, i, isOverride);
             }
 
             if (isOverride)
@@ -80,7 +78,7 @@ namespace HonamiAnimationSystem.Editor
                 {
                     for (int i = 0; i < addParamsProp.arraySize; i++)
                     {
-                        BuildParamRow(overrideSc, addParamsProp, i, globalIndex++, false);
+                        BuildParamRow(overrideSc, addParamsProp, i, false);
                     }
                 }
             }
@@ -96,7 +94,7 @@ namespace HonamiAnimationSystem.Editor
             sc.ApplyModifiedProperties();
         }
 
-        private void BuildParamRow(SerializedObject sc, SerializedProperty paramsProp, int arrayIdx, int globalIdx, bool isLockedBase)
+        private void BuildParamRow(SerializedObject sc, SerializedProperty paramsProp, int arrayIdx, bool isLockedBase)
         {
             var pProp = paramsProp.GetArrayElementAtIndex(arrayIdx);
             var nameProp = pProp.FindPropertyRelative("name");

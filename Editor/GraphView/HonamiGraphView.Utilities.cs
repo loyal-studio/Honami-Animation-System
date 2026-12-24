@@ -1,5 +1,4 @@
 using UnityEditor;
-using UnityEditor.Experimental.GraphView;
 using UnityEngine;
 using System.Collections.Generic;
 using System.Linq;
@@ -145,7 +144,6 @@ namespace HonamiAnimationSystem.Editor
             avgPos /= _clipboard.Count;
 
             Vector2 offset = position - avgPos;
-            var newNodes = new List<HonamiNode>();
 
             var guidMap = new Dictionary<string, string>();
             var newStates = new List<HonamiState>();

@@ -103,7 +103,7 @@ namespace HonamiAnimationSystem.Editor
 
             if (convertTransitions && convertStates)
             {
-                ConvertTransitions(source, target, stateMap, anyStateMap, exitStateMap, stateMachineDefaultStates);
+                ConvertTransitions(source, stateMap, anyStateMap, exitStateMap, stateMachineDefaultStates);
             }
 
             EditorUtility.SetDirty(target);
@@ -346,7 +346,7 @@ namespace HonamiAnimationSystem.Editor
             }
         }
 
-        private void ConvertTransitions(AnimatorController source, HonamiController target,
+        private void ConvertTransitions(AnimatorController source,
             Dictionary<AnimatorState, HonamiState> stateMap,
             Dictionary<AnimatorStateMachine, HonamiState> anyStateMap,
             Dictionary<AnimatorStateMachine, HonamiState> exitStateMap,

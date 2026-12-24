@@ -126,9 +126,7 @@ namespace HonamiAnimationSystem.Editor
 
             Undo.RecordObject(_controller, "Drag Animation Clips to Graph");
             Vector2 localMousePos = contentViewContainer.WorldToLocal(evt.mousePosition);
-            Group targetGroup = null;
-            var picked = panel.Pick(evt.mousePosition);
-            targetGroup = picked?.GetFirstAncestorOfType<Group>();
+            var targetGroup = panel.Pick(evt.mousePosition)?.GetFirstAncestorOfType<Group>();
             var newNodes = new List<HonamiNode>();
 
             foreach (var clip in clips)

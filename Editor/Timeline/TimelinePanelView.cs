@@ -4,7 +4,6 @@ using HonamiAnimationSystem.Runtime.Timeline;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
-using HonamiEditorController = HonamiAnimationSystem.Editor.Core.HonamiEditorController;
 
 namespace HonamiAnimationSystem.Editor.Timeline
 {

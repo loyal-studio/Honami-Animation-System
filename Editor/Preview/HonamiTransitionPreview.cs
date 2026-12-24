@@ -51,8 +51,6 @@ namespace HonamiAnimationSystem.Editor.Preview
         private bool _loop = true;
         private float _progress;
         private bool _needsReframe = true;
-        private bool _dragging;
-        private int _dragButton;
         private double _lastUpdate;
 
         public static bool CanPreview(HonamiState state)
@@ -362,7 +360,7 @@ namespace HonamiAnimationSystem.Editor.Preview
 
         private void OnViewportGUI()
         {
-            HandleInput();
+            if (_stage.HandleInput(Event.current)) MarkDirty();
             if (Event.current.type != EventType.Repaint) return;
             if (!EnsureSkeleton()) return;
 
@@ -425,13 +423,13 @@ namespace HonamiAnimationSystem.Editor.Preview
             switch (state?.node)
             {
                 case HonamiAnimationNode a when a.clip != null:
-                    _skeleton.SampleSingle(a.clip, normalizedTime, true, reversed);
+                    _skeleton.SampleSingle(a.clip, normalizedTime, reversed);
                     return true;
                 case HonamiBlendTreeNode bt when bt.blendMotions != null && bt.blendMotions.Count > 0:
-                    _skeleton.SampleBlend(bt.blendMotions, blendValue, normalizedTime, true, reversed);
+                    _skeleton.SampleBlend(bt.blendMotions, blendValue, normalizedTime, reversed);
                     return true;
                 case HonamiRandomAnimationNode r when FirstClip(r) != null:
-                    _skeleton.SampleSingle(FirstClip(r), normalizedTime, true, reversed);
+                    _skeleton.SampleSingle(FirstClip(r), normalizedTime, reversed);
                     return true;
                 default:
                     return false;
@@ -481,34 +479,6 @@ namespace HonamiAnimationSystem.Editor.Preview
                 case HonamiRandomAnimationNode r when r.randomClips != null:
                     for (int i = 0; i < r.randomClips.Count; i++)
                         if (r.randomClips[i]?.clip != null) into.Add(r.randomClips[i].clip);
-                    break;
-            }
-        }
-
-        private void HandleInput()
-        {
-            Event e = Event.current;
-            switch (e.type)
-            {
-                case EventType.MouseDown:
-                    _dragging = true;
-                    _dragButton = e.button;
-                    e.Use();
-                    break;
-                case EventType.MouseUp:
-                    _dragging = false;
-                    break;
-                case EventType.MouseDrag:
-                    if (!_dragging) break;
-                    if (_dragButton == 0) _stage.Orbit(e.delta);
-                    else _stage.Pan(e.delta);
-                    MarkDirty();
-                    e.Use();
-                    break;
-                case EventType.ScrollWheel:
-                    _stage.Zoom(e.delta.y);
-                    MarkDirty();
-                    e.Use();
                     break;
             }
         }

@@ -487,6 +487,7 @@ namespace HonamiAnimationSystem.Editor
                 ConnectBrainFlow(edge.output, edge.input);
             }
         }
+
         public override void AddToSelection(ISelectable selectable)
         {
             base.AddToSelection(selectable);

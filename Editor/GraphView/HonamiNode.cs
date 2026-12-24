@@ -95,7 +95,7 @@ namespace HonamiAnimationSystem.Editor
 
             HonamiNodeEditorBase editor = HonamiNodeEditorRegistry.GetEditor(ActiveNode);
 
-            string nodeCss = editor?.NodeCssClass ?? GetNodeCssFromState(_state, ActiveNode);
+            string nodeCss = editor?.NodeCssClass ?? GetNodeCss(ActiveNode);
             string topCss = editor?.TopBarCssClass ?? (nodeCss.Replace("honami-node-", "honami-node-top-"));
             string avatarCss = editor?.AvatarCssClass ?? (nodeCss.Replace("honami-node-", "honami-node-avatar-"));
             string iconCss = editor?.IconCssClass ?? (nodeCss.Replace("honami-node-", "honami-node-icon-"));
@@ -209,7 +209,7 @@ namespace HonamiAnimationSystem.Editor
         };
         private static string[] GetNodeClasses() => _nodeClasses;
 
-        private static string GetNodeCssFromState(HonamiState state, HonamiNodeBase activeNode)
+        private static string GetNodeCss(HonamiNodeBase activeNode)
         {
             if (activeNode == null) return "honami-node-animation";
             return activeNode switch

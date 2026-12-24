@@ -3,8 +3,6 @@ using UnityEngine.Playables;
 using UnityEngine.Animations;
 using System.Collections.Generic;
 using HonamiAnimationSystem.Runtime.Common;
-using HonamiAnimationSystem.Runtime.Events;
-using Unity.Collections;
 
 namespace HonamiAnimationSystem.Runtime.Core
 {
@@ -690,7 +688,7 @@ namespace HonamiAnimationSystem.Runtime.Core
             // Playable-less states (e.g. Exit) still get the full enter lifecycle above.
             if (!hasPlayable)
             {
-                ResetPortEventFlags(anim, layer, stateIndex, state);
+                ResetPortEventFlags(anim, layer, stateIndex);
                 return;
             }
 
@@ -785,10 +783,10 @@ namespace HonamiAnimationSystem.Runtime.Core
                 }
             }
 
-            ResetPortEventFlags(anim, layer, stateIndex, state);
+            ResetPortEventFlags(anim, layer, stateIndex);
         }
 
-        private static void ResetPortEventFlags(HonamiAnimator anim, int layer, int stateIndex, HonamiState state)
+        internal static void ResetPortEventFlags(HonamiAnimator anim, int layer, int stateIndex)
         {
             if (anim._portStates != null && layer < anim._portStates.Length
                 && stateIndex >= 0 && stateIndex < anim._portStates[layer].Length)

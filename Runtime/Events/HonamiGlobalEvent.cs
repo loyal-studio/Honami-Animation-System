@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace HonamiAnimationSystem.Runtime.Events
 {
@@ -11,8 +12,6 @@ namespace HonamiAnimationSystem.Runtime.Events
     public abstract class HonamiGlobalEvent : MonoBehaviour
     {
         private static readonly Dictionary<string, List<HonamiGlobalEvent>> _byId = new();
-        private static readonly List<HonamiGlobalEvent> _dispatchBuffer = new();
-        private static int _dispatchDepth;
 
         [Tooltip("A unique identifier to distinguish this global event type or instance.")]
         public string eventId;
@@ -30,16 +29,12 @@ namespace HonamiAnimationSystem.Runtime.Events
         {
             if (string.IsNullOrEmpty(id) || !_byId.TryGetValue(id, out var listeners)) return 0;
 
-            // Snapshot: a reaction is free to enable or disable other global events. A reaction that
-            // fires another event re-enters here, so only the outermost call may use the shared buffer.
-            List<HonamiGlobalEvent> buffer = _dispatchDepth == 0 ? _dispatchBuffer : new List<HonamiGlobalEvent>(listeners.Count);
-            buffer.Clear();
-            buffer.AddRange(listeners);
-            _dispatchDepth++;
-
             int executed = 0;
-            try
+
+            // Snapshot: a reaction is free to enable, disable or fire other global events.
+            using (ListPool<HonamiGlobalEvent>.Get(out List<HonamiGlobalEvent> buffer))
             {
+                buffer.AddRange(listeners);
                 for (int i = 0; i < buffer.Count; i++)
                 {
                     HonamiGlobalEvent listener = buffer[i];
@@ -48,11 +43,6 @@ namespace HonamiAnimationSystem.Runtime.Events
                     listener.ExecuteEvent();
                     executed++;
                 }
-            }
-            finally
-            {
-                buffer.Clear();
-                _dispatchDepth--;
             }
 
             return executed;
@@ -120,8 +110,6 @@ namespace HonamiAnimationSystem.Runtime.Events
         private static void ResetStatics()
         {
             _byId.Clear();
-            _dispatchBuffer.Clear();
-            _dispatchDepth = 0;
         }
     }
 }

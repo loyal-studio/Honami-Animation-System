@@ -227,7 +227,7 @@ namespace HonamiAnimationSystem.Editor
 
             if (owner?.node is HonamiPortalExitNode)
             {
-                root.Add(BuildPortalExitUI(transition, owner, target, controller, graphView, so));
+                root.Add(BuildPortalExitUI(transition, owner, target, controller, graphView));
                 return root;
             }
 
@@ -612,8 +612,7 @@ namespace HonamiAnimationSystem.Editor
             HonamiState owner,
             HonamiState target,
             HonamiController controller,
-            HonamiGraphView graphView,
-            SerializedObject so)
+            HonamiGraphView graphView)
         {
             var box = HonamiGraphStyles.Box();
             box.Add(HonamiGraphStyles.SubTitle("Portal Output Wire"));

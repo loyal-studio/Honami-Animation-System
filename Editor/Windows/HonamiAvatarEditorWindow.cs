@@ -15,7 +15,6 @@ namespace HonamiAnimationSystem.Editor
     {
         private HonamiAvatar _avatar;
         private GameObject _modelSource;
-        private SerializedObject _so;
 
         private ScrollView _boneListView;
         private IMGUIContainer _dropZone;
@@ -27,18 +26,7 @@ namespace HonamiAnimationSystem.Editor
         private enum Tab { Bones, MirrorBones }
         private Tab _currentTab = Tab.Bones;
 
-        private sealed class BoneNode
-        {
-            public int index;
-            public string path;
-            public string name;
-            public int depth;
-            public bool isExpanded = true;
-            public BoneNode parent;
-            public List<BoneNode> children = new();
-            public VisualElement element;
-        }
-        private List<BoneNode> _dfSNodes = new();
+        private readonly HonamiBoneTree _boneTree = new();
 
         private static readonly Color ColEnabled = HonamiGraphStyles.Green;
         private static readonly Color ColDisabled = HonamiGraphStyles.Red;
@@ -144,6 +132,7 @@ namespace HonamiAnimationSystem.Editor
 
             _mainContent = new VisualElement();
             _mainContent.style.flexGrow = 1;
+            _mainContent.style.flexBasis = 0;
             _mainContent.style.flexShrink = 1;
             rootVisualElement.Add(_mainContent);
 
@@ -216,7 +205,6 @@ namespace HonamiAnimationSystem.Editor
         private void LoadAvatar(HonamiAvatar target)
         {
             _avatar = target;
-            _so = target != null ? new SerializedObject(target) : null;
             if (_assetField != null && _assetField.value != target)
             {
                 _assetField.SetValueWithoutNotify(target);
@@ -234,8 +222,8 @@ namespace HonamiAnimationSystem.Editor
                 return;
             }
 
-            var bonesTabBtn = rootVisualElement.Q<Button>(null, "bonesTab");
-            var mirrorTabBtn = rootVisualElement.Q<Button>(null, "mirrorTab");
+            var bonesTabBtn = rootVisualElement.Q<Button>("bonesTab");
+            var mirrorTabBtn = rootVisualElement.Q<Button>("mirrorTab");
             if (bonesTabBtn != null && mirrorTabBtn != null)
             {
                 bonesTabBtn.style.backgroundColor = _currentTab == Tab.Bones ? HonamiGraphStyles.Accent : new Color(0.24f, 0.25f, 0.26f);
@@ -315,15 +303,16 @@ namespace HonamiAnimationSystem.Editor
 
             _boneListView = new ScrollView(ScrollViewMode.Vertical);
             _boneListView.style.flexGrow = 1;
+            _boneListView.style.flexBasis = 0;
             _boneListView.style.flexShrink = 1;
             _mainContent.Add(_boneListView);
 
             if (_currentTab == Tab.Bones)
             {
                 BuildHierarchy();
-                for (int i = 0; i < _dfSNodes.Count; i++)
+                for (int i = 0; i < _boneTree.Nodes.Count; i++)
                 {
-                    var row = BuildBoneRow(_dfSNodes[i], i);
+                    var row = BuildBoneRow(_boneTree.Nodes[i], i);
                     _boneListView.Add(row);
                 }
                 UpdateVisibility();
@@ -337,59 +326,21 @@ namespace HonamiAnimationSystem.Editor
                 }
             }
 
-            var saveRow = HonamiGraphStyles.Row();
-            saveRow.style.justifyContent = Justify.Center;
-            saveRow.style.marginTop = 10;
-            saveRow.style.flexShrink = 0;
-            var saveBtn = new Button(SaveAsset) { text = "Save Asset" };
-            saveBtn.style.height = 28;
-            saveBtn.style.paddingLeft = saveBtn.style.paddingRight = 14;
-            saveBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            saveRow.Add(saveBtn);
-            _mainContent.Add(saveRow);
+            _mainContent.Add(HonamiGraphStyles.SaveRow(SaveAsset));
         }
 
         private void BuildHierarchy()
         {
-            _dfSNodes.Clear();
+            _boneTree.Clear();
             if (_avatar == null) return;
-            var dict = new Dictionary<string, BoneNode>();
-            var roots = new List<BoneNode>();
 
             for (int i = 0; i < _avatar.bones.Count; i++)
-            {
-                var b = _avatar.bones[i];
-                dict[b.bonePath] = new BoneNode { index = i, path = b.bonePath, name = b.boneName };
-            }
+                _boneTree.Add(i, _avatar.bones[i].bonePath, _avatar.bones[i].boneName);
 
-            foreach (var kvp in dict)
-            {
-                var n = kvp.Value;
-                int slash = n.path.LastIndexOf('/');
-                if (slash >= 0)
-                {
-                    string p = n.path.Substring(0, slash);
-                    if (dict.TryGetValue(p, out var pNode))
-                    {
-                        pNode.children.Add(n);
-                        n.parent = pNode;
-                        continue;
-                    }
-                }
-                roots.Add(n);
-            }
-
-            void DFS(BoneNode n, int d)
-            {
-                n.depth = d;
-                _dfSNodes.Add(n);
-                foreach (var c in n.children) DFS(c, d + 1);
-            }
-
-            foreach (var r in roots) DFS(r, 0);
+            _boneTree.Build();
         }
 
-        private VisualElement BuildBoneRow(BoneNode node, int displayIndex)
+        private VisualElement BuildBoneRow(HonamiBoneTree.Node node, int displayIndex)
         {
             int i = node.index;
             var entry = _avatar.bones[i];
@@ -404,47 +355,7 @@ namespace HonamiAnimationSystem.Editor
             row.Radius(4);
             row.style.marginBottom = 2;
 
-            var indent = new VisualElement();
-            indent.style.width = node.depth * 14;
-            row.Add(indent);
-
-            var expandBtn = new Button();
-            expandBtn.style.width = 16;
-            expandBtn.style.height = 16;
-            expandBtn.style.backgroundColor = Color.clear;
-            expandBtn.BorderWidth(0);
-            expandBtn.Padding(0);
-            expandBtn.style.fontSize = 10;
-            expandBtn.name = "expandBtn";
-            if (node.children.Count > 0)
-            {
-                expandBtn.text = node.isExpanded ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                expandBtn.RegisterCallback<ClickEvent>(evt =>
-                {
-                    bool targetState = !node.isExpanded;
-                    if (evt.altKey)
-                    {
-                        void SetExpandedRec(BoneNode n, bool s)
-                        {
-                            n.isExpanded = s;
-                            if (n.element != null)
-                            {
-                                var btn = n.element.Q<Button>("expandBtn");
-                                if (btn != null) btn.text = s ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                            }
-                            foreach (var c in n.children) SetExpandedRec(c, s);
-                        }
-                        SetExpandedRec(node, targetState);
-                    }
-                    else
-                    {
-                        node.isExpanded = targetState;
-                        expandBtn.text = node.isExpanded ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                    }
-                    UpdateVisibility();
-                });
-            }
-            row.Add(expandBtn);
+            HonamiBoneTree.AddIndentAndExpander(row, node, UpdateVisibility);
 
             int captured = i;
             var toggleContainer = new VisualElement();
@@ -637,39 +548,7 @@ namespace HonamiAnimationSystem.Editor
 
         private void UpdateVisibility()
         {
-            if (_avatar == null || _dfSNodes == null) return;
-            bool isSearching = !string.IsNullOrEmpty(_searchString);
-            string q = _searchString?.ToLower() ?? "";
-
-            for (int i = 0; i < _dfSNodes.Count; i++)
-            {
-                var n = _dfSNodes[i];
-                bool visible = true;
-
-                if (isSearching)
-                {
-                    visible = (n.name != null && n.name.ToLower().Contains(q)) ||
-                              (n.path != null && n.path.ToLower().Contains(q));
-                }
-                else
-                {
-                    var p = n.parent;
-                    while (p != null)
-                    {
-                        if (!p.isExpanded)
-                        {
-                            visible = false;
-                            break;
-                        }
-                        p = p.parent;
-                    }
-                }
-
-                if (n.element != null)
-                {
-                    n.element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                }
-            }
+            if (_avatar != null) _boneTree.ApplyVisibility(_searchString);
         }
 
         private void SetAllEnabled(bool state)

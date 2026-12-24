@@ -1,7 +1,5 @@
 using System;
 using System.Collections.Generic;
-using HonamiAnimationSystem.Runtime.Events;
-using HonamiAnimationSystem.Runtime.Riggings;
 using Unity.Collections;
 using UnityEngine;
 using UnityEngine.Animations;

@@ -260,14 +260,9 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             {
                 if (bonesSpan[i] != null)
                 {
-                    try
-                    {
+                    if (bonesSpan[i].IsChildOf(animator.transform))
                         _nativeBoneHandles[i] = animator.BindStreamTransform(bonesSpan[i]);
-                    }
-                    catch
-                    {
-                        _nativeBoneHandles[i] = default;
-                    }
+
                     _nativeInitialPos[i] = posSpan[i];
                     _nativeInitialRot[i] = rotSpan[i];
                     _nativePrevPos[i] = posSpan[i];

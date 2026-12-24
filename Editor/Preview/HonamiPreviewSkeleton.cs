@@ -262,16 +262,16 @@ namespace HonamiAnimationSystem.Editor.Preview
             }
         }
 
-        public void SampleSingle(AnimationClip clip, float normalizedTime, bool loop, bool reversed)
+        public void SampleSingle(AnimationClip clip, float normalizedTime, bool reversed)
         {
             if (_root == null || clip == null) return;
             ResetToBase();
-            float time = ResolveClipTime(clip, normalizedTime, loop, reversed);
+            float time = ResolveClipTime(clip, normalizedTime, reversed);
             clip.SampleAnimation(_root, time);
             PinRoot();
         }
 
-        public void SampleBlend(IReadOnlyList<HonamiBlendTreeMotion> motions, float parameterValue, float normalizedTime, bool loop, bool reversed)
+        public void SampleBlend(IReadOnlyList<HonamiBlendTreeMotion> motions, float parameterValue, float normalizedTime, bool reversed)
         {
             if (_root == null || motions == null || motions.Count == 0) return;
 
@@ -308,7 +308,6 @@ namespace HonamiAnimationSystem.Editor.Preview
             HonamiBlendSpaceType spaceType,
             ReadOnlySpan<float> sample,
             float normalizedTime,
-            bool loop,
             bool reversed)
         {
             if (_root == null || motions == null || motions.Count == 0) return;
@@ -463,7 +462,7 @@ namespace HonamiAnimationSystem.Editor.Preview
         // [0,1), so here we only clamp just short of the end to hold the final frame.
         private const float EndEpsilon = 0.0001f;
 
-        private static float ResolveClipTime(AnimationClip clip, float normalizedTime, bool loop, bool reversed)
+        private static float ResolveClipTime(AnimationClip clip, float normalizedTime, bool reversed)
         {
             float length = clip.length;
             if (length <= 0f) return 0f;

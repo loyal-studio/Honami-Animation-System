@@ -83,7 +83,13 @@ namespace HonamiAnimationSystem.Runtime.Core
                     continue;
                 }
 
-                Playable clipOutput = CreateClipOutput(graph, state, motion, mirrorFactory);
+                Playable clipOutput = HonamiPlayableFactory.CreateClipOutput(
+                    graph,
+                    motion.clip,
+                    1f,
+                    state.isReversed ? motion.clip.length : 0f,
+                    state.loop,
+                    motion.mirror ? mirrorFactory : null);
                 graph.Connect(clipOutput, 0, mixer, i);
                 mixer.SetInputWeight(i, 0f);
             }
@@ -289,39 +295,6 @@ namespace HonamiAnimationSystem.Runtime.Core
 
             mixer = (AnimationMixerPlayable)ctx.Playable;
             return true;
-        }
-
-        private static Playable CreateClipOutput(
-            PlayableGraph graph,
-            HonamiState state,
-            HonamiBlendSpaceMotion motion,
-            Func<PlayableGraph, Playable> mirrorFactory)
-        {
-            AnimationClipPlayable clipPlayable = AnimationClipPlayable.Create(graph, motion.clip);
-            clipPlayable.SetSpeed(1f);
-            clipPlayable.SetTime(state.isReversed ? motion.clip.length : 0f);
-            clipPlayable.Play();
-
-            if (state.loop)
-            {
-                clipPlayable.SetDuration(Mathf.Infinity);
-            }
-
-            if (!motion.mirror || mirrorFactory == null)
-            {
-                return clipPlayable;
-            }
-
-            Playable mirrorPlayable = mirrorFactory(graph);
-            if (!mirrorPlayable.IsValid())
-            {
-                return clipPlayable;
-            }
-
-            mirrorPlayable.SetInputCount(1);
-            graph.Connect(clipPlayable, 0, mirrorPlayable, 0);
-            mirrorPlayable.SetInputWeight(0, 1f);
-            return mirrorPlayable;
         }
     }
 }

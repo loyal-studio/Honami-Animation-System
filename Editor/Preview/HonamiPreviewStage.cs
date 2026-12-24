@@ -27,6 +27,8 @@ namespace HonamiAnimationSystem.Editor.Preview
         private Vector3 _pivot = Vector3.zero;
         private float _extent = 1f;
         private float _groundY;
+        private bool _dragging;
+        private int _dragButton;
 
         private Color _background = new(0.16f, 0.17f, 0.19f, 1f);
 
@@ -69,18 +71,46 @@ namespace HonamiAnimationSystem.Editor.Preview
             if (_gridMat == null) _gridMat = ColoredMaterial(new Color(0.32f, 0.34f, 0.38f, 1f), true);
         }
 
-        public void Orbit(Vector2 delta)
+        // Returns true when the view changed and the viewport needs a repaint.
+        public bool HandleInput(Event e)
+        {
+            switch (e.type)
+            {
+                case EventType.MouseDown:
+                    _dragging = true;
+                    _dragButton = e.button;
+                    e.Use();
+                    return false;
+                case EventType.MouseUp:
+                    _dragging = false;
+                    return false;
+                case EventType.MouseDrag:
+                    if (!_dragging) return false;
+                    if (_dragButton == 0) Orbit(e.delta);
+                    else Pan(e.delta);
+                    e.Use();
+                    return true;
+                case EventType.ScrollWheel:
+                    Zoom(e.delta.y);
+                    e.Use();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void Orbit(Vector2 delta)
         {
             _yaw += delta.x * 0.4f;
             _pitch = Mathf.Clamp(_pitch + delta.y * 0.4f, -89f, 89f);
         }
 
-        public void Zoom(float scrollDelta)
+        private void Zoom(float scrollDelta)
         {
             _distance = Mathf.Clamp(_distance * (1f + scrollDelta * 0.1f), _extent * 0.2f, _extent * 12f);
         }
 
-        public void Pan(Vector2 delta)
+        private void Pan(Vector2 delta)
         {
             Quaternion rot = Quaternion.Euler(_pitch, _yaw, 0f);
             Vector3 right = rot * Vector3.right;

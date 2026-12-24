@@ -267,22 +267,7 @@ namespace HonamiAnimationSystem.Runtime.Core
 
             ref var ext = ref _externalSlots[layer][slot];
 
-            if (ext.Playable.IsValid())
-            {
-                if (_layerMixers != null && layer < _layerMixers.Count && _layerMixers[layer].IsValid())
-                {
-                    var currentInput = _layerMixers[layer].GetInput(portIndex);
-                    if (currentInput.IsValid() && currentInput.Equals(ext.Playable))
-                    {
-                        _playableGraph.Disconnect(_layerMixers[layer], portIndex);
-                    }
-                }
-                if (_playableGraph.IsValid())
-                {
-                    _playableGraph.DestroyPlayable(ext.Playable);
-                }
-                ext.Playable = default;
-            }
+            DestroyExternalPlayable(layer, portIndex, ref ext);
 
             if (clip != null && _playableGraph.IsValid())
             {
@@ -314,13 +299,26 @@ namespace HonamiAnimationSystem.Runtime.Core
                 ext = default;
             }
 
-            if (_portStates != null && layer < _portStates.Length && portIndex < _portStates[layer].Length)
+            HonamiPlaybackEngine.ResetPortEventFlags(this, layer, portIndex);
+        }
+
+        private void DestroyExternalPlayable(int layer, int portIndex, ref HonamiExternalSlot ext)
+        {
+            if (!ext.Playable.IsValid()) return;
+
+            if (_layerMixers != null && layer < _layerMixers.Count && _layerMixers[layer].IsValid())
             {
-                _portStates[layer][portIndex].LastFrameRawTime = double.NaN;
-                _portStates[layer][portIndex].CurrentLoopCount = 0;
-                _portStates[layer][portIndex].StateFinishedFired = false;
-                _portStates[layer][portIndex].StateExitedFired = false;
+                var currentInput = _layerMixers[layer].GetInput(portIndex);
+                if (currentInput.IsValid() && currentInput.Equals(ext.Playable))
+                {
+                    _playableGraph.Disconnect(_layerMixers[layer], portIndex);
+                }
             }
+            if (_playableGraph.IsValid())
+            {
+                _playableGraph.DestroyPlayable(ext.Playable);
+            }
+            ext.Playable = default;
         }
 
         internal void ClearExternalPort(int layer, int portIndex)
@@ -330,21 +328,7 @@ namespace HonamiAnimationSystem.Runtime.Core
             if (slot < 0 || slot >= _externalSlots[layer].Length) return;
 
             ref var ext = ref _externalSlots[layer][slot];
-            if (ext.Playable.IsValid())
-            {
-                if (_layerMixers != null && layer < _layerMixers.Count && _layerMixers[layer].IsValid())
-                {
-                    var currentInput = _layerMixers[layer].GetInput(portIndex);
-                    if (currentInput.IsValid() && currentInput.Equals(ext.Playable))
-                    {
-                        _playableGraph.Disconnect(_layerMixers[layer], portIndex);
-                    }
-                }
-                if (_playableGraph.IsValid())
-                {
-                    _playableGraph.DestroyPlayable(ext.Playable);
-                }
-            }
+            DestroyExternalPlayable(layer, portIndex, ref ext);
             ext = default;
 
             if (_layerMixers != null && layer < _layerMixers.Count && _layerMixers[layer].IsValid())

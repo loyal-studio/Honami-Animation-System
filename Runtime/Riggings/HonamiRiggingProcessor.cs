@@ -1,6 +1,7 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Playables;
+using UnityEngine.Pool;
 using HonamiAnimationSystem.Runtime.Core;
 
 namespace HonamiAnimationSystem.Runtime.Riggings
@@ -19,27 +20,14 @@ namespace HonamiAnimationSystem.Runtime.Riggings
         private readonly List<HonamiRig> _postEvaluationRigs = new();
 
         private bool _boundToGraph;
-        private static readonly List<HonamiRig> s_RigBuffer = new();
-
-        private readonly List<HonamiRig> _sweepBuffer = new();
-        private int _sweepDepth;
 
         // Rig callbacks are user code and may enable, disable or reparent rigs, which mutates the very
-        // list being walked. Every driving loop iterates a snapshot instead; only the outermost sweep
-        // owns the reusable buffer, so a nested one allocates rather than corrupting the outer walk.
-        private List<HonamiRig> BeginSweep(List<HonamiRig> source)
+        // list being walked, so every driving loop iterates a pooled snapshot instead.
+        private static PooledObject<List<HonamiRig>> Snapshot(List<HonamiRig> source, out List<HonamiRig> sweep)
         {
-            List<HonamiRig> buffer = _sweepDepth == 0 ? _sweepBuffer : new List<HonamiRig>(source.Count);
-            buffer.Clear();
-            buffer.AddRange(source);
-            _sweepDepth++;
-            return buffer;
-        }
-
-        private void EndSweep(List<HonamiRig> buffer)
-        {
-            buffer.Clear();
-            _sweepDepth--;
+            PooledObject<List<HonamiRig>> lease = ListPool<HonamiRig>.Get(out sweep);
+            sweep.AddRange(source);
+            return lease;
         }
 
         /// <summary>
@@ -83,16 +71,27 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             if (index >= 0) rigs.RemoveAt(index);
         }
 
+        private static void AddRig(List<HonamiRig> rigs, HonamiRig rig)
+        {
+            int index = rigs.Count;
+            if (!rig.RunsLast)
+            {
+                while (index > 0 && rigs[index - 1].RunsLast) index--;
+            }
+
+            rigs.Insert(index, rig);
+        }
+
         public void RegisterRig(HonamiRig rig)
         {
             if (rig == null || IndexOfRig(_rigs, rig) >= 0) return;
 
-            _rigs.Add(rig);
+            AddRig(_rigs, rig);
             rig.ResetRig();
 
             if (_boundToGraph && IndexOfRig(_postEvaluationRigs, rig) < 0 && IndexOfRig(_graphBoundRigs, rig) < 0)
             {
-                _postEvaluationRigs.Add(rig);
+                AddRig(_postEvaluationRigs, rig);
             }
         }
 
@@ -112,9 +111,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             if (_boundToGraph && Application.isPlaying) return;
 
             float deltaTime = Time.deltaTime;
-            List<HonamiRig> sweep = BeginSweep(_rigs);
-
-            try
+            using (Snapshot(_rigs, out List<HonamiRig> sweep))
             {
                 for (int i = 0; i < sweep.Count; i++)
                 {
@@ -122,10 +119,6 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                     if (rig && rig.enabled && rig.gameObject.activeInHierarchy)
                         rig.ProcessRig(deltaTime);
                 }
-            }
-            finally
-            {
-                EndSweep(sweep);
             }
         }
 
@@ -140,9 +133,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             RefreshRigs();
 
             Playable current = previousPlayable;
-            List<HonamiRig> sweep = BeginSweep(_rigs);
-
-            try
+            using (Snapshot(_rigs, out List<HonamiRig> sweep))
             {
                 for (int i = 0; i < sweep.Count; i++)
                 {
@@ -163,10 +154,6 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                     _graphBoundRigs.Add(rig);
                 }
             }
-            finally
-            {
-                EndSweep(sweep);
-            }
 
             // the animator drives every rig from here on, even when none of them produced a playable -
             // letting LateUpdate run them too would tick stateful rigs twice per frame
@@ -176,9 +163,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
 
         public void PrepareAllRigs(float deltaTime)
         {
-            List<HonamiRig> sweep = BeginSweep(_graphBoundRigs);
-
-            try
+            using (Snapshot(_graphBoundRigs, out List<HonamiRig> sweep))
             {
                 for (int i = 0; i < sweep.Count; i++)
                 {
@@ -186,17 +171,11 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                     if (rig != null) rig.PrepareJobData(deltaTime);
                 }
             }
-            finally
-            {
-                EndSweep(sweep);
-            }
         }
 
         public void ProcessPostEvaluationRigs(float deltaTime)
         {
-            List<HonamiRig> sweep = BeginSweep(_postEvaluationRigs);
-
-            try
+            using (Snapshot(_postEvaluationRigs, out List<HonamiRig> sweep))
             {
                 for (int i = 0; i < sweep.Count; i++)
                 {
@@ -204,33 +183,26 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                     if (rig != null && rig.enabled) rig.ProcessRig(deltaTime);
                 }
             }
-            finally
-            {
-                EndSweep(sweep);
-            }
         }
 
         public void RefreshRigs()
         {
             if (!this) return;
 
-            s_RigBuffer.Clear();
-            GetComponentsInChildren<HonamiRig>(true, s_RigBuffer);
-
-            _rigs.Clear();
-            for (int i = 0; i < s_RigBuffer.Count; i++)
+            using (ListPool<HonamiRig>.Get(out List<HonamiRig> found))
             {
-                HonamiRig rig = s_RigBuffer[i];
-                if (rig != null && IsMyRig(rig)) _rigs.Add(rig);
+                GetComponentsInChildren(true, found);
+
+                _rigs.Clear();
+                for (int i = 0; i < found.Count; i++)
+                {
+                    HonamiRig rig = found[i];
+                    if (rig != null && IsMyRig(rig)) AddRig(_rigs, rig);
+                }
             }
 
-            s_RigBuffer.Clear();
-
-            // Second pass only after the shared scan buffer is released: ResetRig and EarlyInit run
-            // user code, and a nested RefreshRigs would otherwise walk a buffer we are still reading.
-            List<HonamiRig> sweep = BeginSweep(_rigs);
-
-            try
+            // Second pass, once _rigs is complete: ResetRig and EarlyInit run user code that may refresh again.
+            using (Snapshot(_rigs, out List<HonamiRig> sweep))
             {
                 for (int i = 0; i < sweep.Count; i++)
                 {
@@ -240,10 +212,6 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                     rig.ResetRig();
                     if (rig is IEarlyInitRig earlyInit) earlyInit.EarlyInit();
                 }
-            }
-            finally
-            {
-                EndSweep(sweep);
             }
         }
 
@@ -263,19 +231,13 @@ namespace HonamiAnimationSystem.Runtime.Riggings
 
         private void DisposeAllJobs()
         {
-            List<HonamiRig> sweep = BeginSweep(_graphBoundRigs);
-
-            try
+            using (Snapshot(_graphBoundRigs, out List<HonamiRig> sweep))
             {
                 // ReferenceEquals: a destroyed rig still owns native job memory that must be released.
                 for (int i = 0; i < sweep.Count; i++)
                 {
                     if (!ReferenceEquals(sweep[i], null)) sweep[i].DisposeJobData();
                 }
-            }
-            finally
-            {
-                EndSweep(sweep);
             }
 
             _graphBoundRigs.Clear();

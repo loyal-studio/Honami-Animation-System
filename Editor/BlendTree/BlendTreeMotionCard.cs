@@ -16,22 +16,18 @@ namespace HonamiAnimationSystem.Editor.BlendTree
         public int Index { get; }
 
         private readonly Color _color;
-        private readonly BlendTreeState _state;
         private float _weight;
         private int _lastDisplayedPct = -1;
 
         private VisualElement _arcContainer;
         private Label _arcLabel;
 
-        private Action _onPositionChanged;
         private Action<int> _onRemove;
 
-        public BlendTreeMotionCard(SerializedProperty motionProp, HonamiBlendTreeMotion motion, int index, int count, BlendTreeState state, Action onPositionChanged, Action<int> onRemove)
+        public BlendTreeMotionCard(SerializedProperty motionProp, HonamiBlendTreeMotion motion, int index, int count, Action<int> onRemove)
         {
             Index = index;
             _color = BlendTreeTheme.MotionColor(index, count);
-            _state = state;
-            _onPositionChanged = onPositionChanged;
             _onRemove = onRemove;
 
             name = $"motion-card-{index}";
@@ -48,8 +44,6 @@ namespace HonamiAnimationSystem.Editor.BlendTree
             topBar.AddToClassList("honami-node-top");
             topBar.style.backgroundColor = _color;
             Add(topBar);
-
-
 
             var body = new VisualElement();
             body.AddToClassList("honami-bt-node-body");

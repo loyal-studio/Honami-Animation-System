@@ -77,7 +77,7 @@ namespace HonamiAnimationSystem.Editor
                 var evt = graph.events[i];
                 if (evt == null) continue;
 
-                var row = CreateEventRow(evt, i);
+                var row = CreateEventRow(evt);
                 _eventsContent.Add(row);
                 _eventRows.Add(row);
             }
@@ -94,7 +94,7 @@ namespace HonamiAnimationSystem.Editor
             }
         }
 
-        private VisualElement CreateEventRow(HonamiLinkedAnimatorEvent evt, int index)
+        private VisualElement CreateEventRow(HonamiLinkedAnimatorEvent evt)
         {
             var row = HonamiGraphStyles.ListBox();
             row.style.flexDirection = FlexDirection.Row;
@@ -144,7 +144,7 @@ namespace HonamiAnimationSystem.Editor
             });
             row.Add(nameField);
 
-            var deleteBtn = HonamiGraphStyles.SmallButton(HonamiEditorSymbols.Remove, () => DeleteEvent(evt, index));
+            var deleteBtn = HonamiGraphStyles.SmallButton(HonamiEditorSymbols.Remove, () => DeleteEvent(evt));
             deleteBtn.RegisterCallback<ClickEvent>(e => e.StopPropagation());
             deleteBtn.tooltip = "Remove this trigger";
             row.Add(deleteBtn);
@@ -162,7 +162,7 @@ namespace HonamiAnimationSystem.Editor
             Rebuild();
         }
 
-        private void DeleteEvent(HonamiLinkedAnimatorEvent evt, int index)
+        private void DeleteEvent(HonamiLinkedAnimatorEvent evt)
         {
             if (evt == null) return;
 

@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using HonamiAnimationSystem.Editor.Timeline;
 using HonamiAnimationSystem.Runtime.Timeline;
 using UnityEditor;
 using UnityEngine;
@@ -42,7 +41,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
             for (int i = 0; i < _modules.arraySize; i++)
             {
-                if (DrawModule(timeline, _modules.GetArrayElementAtIndex(i), i))
+                if (DrawModule(timeline, i))
                     break;
                 EditorGUILayout.Space(2);
             }
@@ -54,7 +53,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 ShowAddModuleMenu(timeline);
         }
 
-        private bool DrawModule(HonamiTimeline timeline, SerializedProperty moduleProperty, int index)
+        private bool DrawModule(HonamiTimeline timeline, int index)
         {
             var module = index < timeline.Modules.Count ? timeline.Modules[index] : null;
 

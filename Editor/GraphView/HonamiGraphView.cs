@@ -30,9 +30,6 @@ namespace HonamiAnimationSystem.Editor
 
         private MiniMap _miniMap;
         private bool _isMiniMapVisible = true;
-        private bool _animationsEnabled = true;
-        private bool _tactile3DEnabled = true;
-        private bool _gridVisible = true;
 
         public HonamiController Controller => _controller;
         public HonamiRuntimeController RuntimeController => _runtimeController;
@@ -50,19 +47,17 @@ namespace HonamiAnimationSystem.Editor
 
         public void SetAnimationsEnabled(bool enabled)
         {
-            _animationsEnabled = enabled;
             if (enabled) AddToClassList("honami-animated");
             else RemoveFromClassList("honami-animated");
         }
 
         public void SetTactile3DEnabled(bool enabled)
         {
-            _tactile3DEnabled = enabled;
+            EnableInClassList("honami-tactile-3d", enabled);
         }
 
         public void SetGridVisible(bool visible)
         {
-            _gridVisible = visible;
             var grid = this.Q<HonamiGridBackground>();
             if (grid != null)
                 grid.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
@@ -217,11 +212,9 @@ namespace HonamiAnimationSystem.Editor
         }
 
         private HonamiSearchProvider _searchProvider;
-        private EditorWindow _window;
 
         public void Init(EditorWindow window)
         {
-            _window = window;
             _searchProvider = ScriptableObject.CreateInstance<HonamiSearchProvider>();
             _searchProvider.Init(this, window);
 

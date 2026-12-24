@@ -307,13 +307,10 @@ namespace HonamiAnimationSystem.Runtime.Core
                 if (!entry.enabled) continue;
 
                 Transform tSource = FindSource(root, entry.bonePath);
-                Transform tTarget = replacer != null ? replacer.GetReplacement(entry.boneName) : null;
+                Transform tTarget = ResolveTarget(replacer, entry.boneName, tSource);
 
-                if (tTarget == null && (replacer == null || !replacer.disableUnreplacedBones))
-                    tTarget = tSource;
-
-                bool sourceBound = tSource != null && tSource.IsChildOf(animator.transform);
-                bool targetBound = tTarget != null && tTarget != tSource && tTarget.IsChildOf(animator.transform);
+                bool sourceBound = IsBindable(animator, tSource);
+                bool targetBound = tTarget != tSource && IsBindable(animator, tTarget);
 
                 _bones[idx]   = sourceBound ? animator.BindStreamTransform(tSource) : default;
                 _targets[idx] = targetBound ? animator.BindStreamTransform(tTarget) : default;
@@ -433,6 +430,27 @@ namespace HonamiAnimationSystem.Runtime.Core
             return current;
         }
 
+        private static Transform ResolveTarget(HonamiBoneReplacer replacer, string boneName, Transform source)
+        {
+            if (replacer == null) return source;
+
+            Transform target = replacer.GetReplacement(boneName);
+            return target == null && !replacer.disableUnreplacedBones ? source : target;
+        }
+
+        private static Transform ResolveMirrorTarget(HonamiAvatar avatar, HonamiBoneReplacer replacer, string bonePath, Transform source)
+        {
+            if (replacer == null) return source;
+
+            var entry = avatar.FindByPath(bonePath);
+            if (entry != null) return ResolveTarget(replacer, entry.boneName, source);
+            return replacer.disableUnreplacedBones ? null : source;
+        }
+
+        private static bool IsBindable(Animator animator, Transform bone) => bone != null && bone.IsChildOf(animator.transform);
+
+        private TransformStreamHandle Bind(Transform bone) => IsBindable(_animator, bone) ? _animator.BindStreamTransform(bone) : default;
+
         private static byte BindingFlags(bool sourceBound, bool targetBound)
             => (byte)((sourceBound ? HonamiLayerStackJob.SourceBound : 0) | (targetBound ? HonamiLayerStackJob.TargetBound : 0));
 
@@ -515,26 +533,13 @@ namespace HonamiAnimationSystem.Runtime.Core
             {
                 Transform sA = FindSource(root, bp.boneA);
                 Transform sB = FindSource(root, bp.boneB);
-                
-                Transform targetA = null;
-                Transform targetB = null;
+                Transform targetA = ResolveMirrorTarget(avatar, replacer, bp.boneA, sA);
+                Transform targetB = ResolveMirrorTarget(avatar, replacer, bp.boneB, sB);
 
-                if (replacer != null)
-                {
-                    var entryA = avatar.FindByPath(bp.boneA);
-                    if (entryA != null) targetA = replacer.GetReplacement(entryA.boneName);
-
-                    var entryB = avatar.FindByPath(bp.boneB);
-                    if (entryB != null) targetB = replacer.GetReplacement(entryB.boneName);
-                }
-
-                if (targetA == null && (replacer == null || !replacer.disableUnreplacedBones)) targetA = sA;
-                if (targetB == null && (replacer == null || !replacer.disableUnreplacedBones)) targetB = sB;
-
-                bA.Add(sA != null && sA.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(sA) : default);
-                bB.Add(sB != null && sB.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(sB) : default);
-                tA.Add(targetA != null && targetA != sA && targetA.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(targetA) : default);
-                tB.Add(targetB != null && targetB != sB && targetB.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(targetB) : default);
+                bA.Add(Bind(sA));
+                bB.Add(Bind(sB));
+                tA.Add(targetA != sA ? Bind(targetA) : default);
+                tB.Add(targetB != sB ? Bind(targetB) : default);
 
                 mirroredPaths.Add(bp.boneA);
                 mirroredPaths.Add(bp.boneB);
@@ -545,13 +550,10 @@ namespace HonamiAnimationSystem.Runtime.Core
                 if (!bone.enabled || mirroredPaths.Contains(bone.bonePath)) continue;
                 
                 Transform s = FindSource(root, bone.bonePath);
-                Transform target = replacer != null ? replacer.GetReplacement(bone.boneName) : null;
+                Transform target = ResolveTarget(replacer, bone.boneName, s);
 
-                if (target == null && (replacer == null || !replacer.disableUnreplacedBones))
-                    target = s;
-
-                c.Add(s != null && s.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(s) : default);
-                ct.Add(target != null && target != s && target.IsChildOf(_animator.transform) ? _animator.BindStreamTransform(target) : default);
+                c.Add(Bind(s));
+                ct.Add(target != s ? Bind(target) : default);
             }
 
             _mirrorBoneA        = new NativeArray<TransformStreamHandle>(bA.AsArray(), Allocator.Persistent);
@@ -583,13 +585,10 @@ namespace HonamiAnimationSystem.Runtime.Core
                 if (!entry.enabled) continue;
 
                 Transform tSource = FindSource(root, entry.bonePath);
-                Transform tTarget = replacer != null ? replacer.GetReplacement(entry.boneName) : null;
+                Transform tTarget = ResolveTarget(replacer, entry.boneName, tSource);
 
-                if (tTarget == null && (replacer == null || !replacer.disableUnreplacedBones))
-                    tTarget = tSource;
-
-                bool sourceBound = tSource != null && tSource.IsChildOf(_animator.transform);
-                bool targetBound = tTarget != null && tTarget != tSource && tTarget.IsChildOf(_animator.transform);
+                bool sourceBound = IsBindable(_animator, tSource);
+                bool targetBound = tTarget != tSource && IsBindable(_animator, tTarget);
 
                 if (_bones.IsCreated && idx < _bones.Length)
                 {
@@ -626,33 +625,20 @@ namespace HonamiAnimationSystem.Runtime.Core
             {
                 Transform sA = FindSource(root, bp.boneA);
                 Transform sB = FindSource(root, bp.boneB);
-                
-                Transform targetA = null;
-                Transform targetB = null;
-
-                if (replacer != null)
-                {
-                    var entryA = avatar.FindByPath(bp.boneA);
-                    if (entryA != null) targetA = replacer.GetReplacement(entryA.boneName);
-
-                    var entryB = avatar.FindByPath(bp.boneB);
-                    if (entryB != null) targetB = replacer.GetReplacement(entryB.boneName);
-                }
-
-                if (targetA == null && (replacer == null || !replacer.disableUnreplacedBones)) targetA = sA;
-                if (targetB == null && (replacer == null || !replacer.disableUnreplacedBones)) targetB = sB;
+                Transform targetA = ResolveMirrorTarget(avatar, replacer, bp.boneA, sA);
+                Transform targetB = ResolveMirrorTarget(avatar, replacer, bp.boneB, sB);
 
                 if (_mirrorBoneA.IsCreated && mirrorIdx < _mirrorBoneA.Length)
-                    _mirrorBoneA[mirrorIdx] = (sA != null && sA.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(sA) : default;
+                    _mirrorBoneA[mirrorIdx] = Bind(sA);
 
                 if (_mirrorBoneB.IsCreated && mirrorIdx < _mirrorBoneB.Length)
-                    _mirrorBoneB[mirrorIdx] = (sB != null && sB.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(sB) : default;
+                    _mirrorBoneB[mirrorIdx] = Bind(sB);
 
                 if (_mirrorTargetA.IsCreated && mirrorIdx < _mirrorTargetA.Length)
-                    _mirrorTargetA[mirrorIdx] = (targetA != null && targetA != sA && targetA.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(targetA) : default;
+                    _mirrorTargetA[mirrorIdx] = targetA != sA ? Bind(targetA) : default;
                 
                 if (_mirrorTargetB.IsCreated && mirrorIdx < _mirrorTargetB.Length)
-                    _mirrorTargetB[mirrorIdx] = (targetB != null && targetB != sB && targetB.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(targetB) : default;
+                    _mirrorTargetB[mirrorIdx] = targetB != sB ? Bind(targetB) : default;
 
                 mirroredPaths.Add(bp.boneA);
                 mirroredPaths.Add(bp.boneB);
@@ -665,16 +651,13 @@ namespace HonamiAnimationSystem.Runtime.Core
                 if (!bone.enabled || mirroredPaths.Contains(bone.bonePath)) continue;
                 
                 Transform s = FindSource(root, bone.bonePath);
-                Transform target = replacer != null ? replacer.GetReplacement(bone.boneName) : null;
-
-                if (target == null && (replacer == null || !replacer.disableUnreplacedBones))
-                    target = s;
+                Transform target = ResolveTarget(replacer, bone.boneName, s);
 
                 if (_mirrorCenter.IsCreated && centerIdx < _mirrorCenter.Length)
-                    _mirrorCenter[centerIdx] = (s != null && s.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(s) : default;
+                    _mirrorCenter[centerIdx] = Bind(s);
 
                 if (_mirrorCenterTarget.IsCreated && centerIdx < _mirrorCenterTarget.Length)
-                    _mirrorCenterTarget[centerIdx] = (target != null && target != s && target.IsChildOf(_animator.transform)) ? _animator.BindStreamTransform(target) : default;
+                    _mirrorCenterTarget[centerIdx] = target != s ? Bind(target) : default;
                 centerIdx++;
             }
         }

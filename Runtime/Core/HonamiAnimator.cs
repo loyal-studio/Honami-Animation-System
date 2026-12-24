@@ -79,7 +79,6 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         internal HonamiNodeRuntime GetNodeRuntime(int stateIndex)
             => _nodeRuntimes != null && stateIndex >= 0 && stateIndex < _nodeRuntimes.Length ? _nodeRuntimes[stateIndex] : null;
-        private int[] _lastActiveStateIndex;
         internal List<int>[] _anyStateIndicesByLayer;
 
         internal readonly List<int> _tentativeBuffer = new();

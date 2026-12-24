@@ -1,4 +1,3 @@
-using System;
 using System.Collections.Generic;
 using HonamiAnimationSystem.Runtime.Core;
 using HonamiAnimationSystem.Runtime.Timeline;
@@ -825,7 +824,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             else menu.AddDisabledItem(new GUIContent(label));
         }
 
-        private void ShowModuleHeaderMenu(HonamiTimelineModule module, VisualElement header = null)
+        private void ShowModuleHeaderMenu(HonamiTimelineModule module)
         {
             var menu = new GenericMenu();
             menu.AddItem(new GUIContent("Rename  (Double-click)"), false, () => BeginModuleRename(module, null));

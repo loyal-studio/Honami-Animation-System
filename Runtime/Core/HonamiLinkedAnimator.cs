@@ -1,5 +1,6 @@
 ﻿using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace HonamiAnimationSystem.Runtime.Core
 {
@@ -52,50 +53,60 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         private readonly List<HonamiAnimatorBase> _animatorBuffer = new List<HonamiAnimatorBase>();
 
-        private readonly List<HonamiAnimatorBase> _linkedSweepBuffer = new List<HonamiAnimatorBase>();
-        private readonly List<HonamiAnimator> _fullSweepBuffer = new List<HonamiAnimator>();
-        private int _sweepDepth;
-
         // Anything that plays a state runs user code: state enter/exit callbacks can Link, Unlink or
-        // destroy animators, which mutates the very collection being walked - a HashSet throws outright,
-        // and a List silently skips entries. Every fan-out that can reach user code walks a snapshot.
-        // Only the outermost sweep owns the reusable buffer; a nested one allocates its own.
-        private List<HonamiAnimatorBase> BeginLinkedSweep()
+        // destroy animators, which mutates the very collection being walked. Every fan-out that can
+        // reach user code walks a pooled snapshot and filters it lazily.
+        private Sweep<HonamiAnimatorBase> SweepLinked(in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimatorBase> buffer = _sweepDepth == 0
-                ? _linkedSweepBuffer
-                : new List<HonamiAnimatorBase>(_linkedAnimators.Count);
-
-            buffer.Clear();
-            foreach (var animator in _linkedAnimators)
-            {
-                if (animator != null) buffer.Add(animator);
-            }
-
-            _sweepDepth++;
-            return buffer;
+            List<HonamiAnimatorBase> snapshot = ListPool<HonamiAnimatorBase>.Get();
+            foreach (var animator in _linkedAnimators) snapshot.Add(animator);
+            return new Sweep<HonamiAnimatorBase>(this, snapshot, target);
         }
 
-        private List<HonamiAnimator> BeginFullSweep()
+        private Sweep<HonamiAnimator> SweepFull(in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> buffer = _sweepDepth == 0
-                ? _fullSweepBuffer
-                : new List<HonamiAnimator>(_fullAnimators.Count);
-
-            buffer.Clear();
-            for (int i = 0; i < _fullAnimators.Count; i++)
-            {
-                if (_fullAnimators[i] != null) buffer.Add(_fullAnimators[i]);
-            }
-
-            _sweepDepth++;
-            return buffer;
+            List<HonamiAnimator> snapshot = ListPool<HonamiAnimator>.Get();
+            snapshot.AddRange(_fullAnimators);
+            return new Sweep<HonamiAnimator>(this, snapshot, target);
         }
 
-        private void EndSweep<T>(List<T> buffer)
+        private ref struct Sweep<T> where T : HonamiAnimatorBase
         {
-            buffer.Clear();
-            _sweepDepth--;
+            private readonly HonamiLinkedAnimator _brain;
+            private readonly List<T> _snapshot;
+            private readonly HonamiLinkedTarget _target;
+            private int _index;
+            private int _reached;
+
+            public Sweep(HonamiLinkedAnimator brain, List<T> snapshot, in HonamiLinkedTarget target)
+            {
+                _brain = brain;
+                _snapshot = snapshot;
+                _target = target;
+                _index = -1;
+                _reached = 0;
+            }
+
+            public T Current => _snapshot[_index];
+
+            public Sweep<T> GetEnumerator() => this;
+
+            public bool MoveNext()
+            {
+                Transform root = _target.Mode == HonamiBroadcastTargetMode.ChildrenOnly ? _brain.transform : null;
+
+                while (!_target.IsSatisfied(_reached) && ++_index < _snapshot.Count)
+                {
+                    if (!_target.Accepts(_snapshot[_index], root, _reached)) continue;
+
+                    _reached++;
+                    return true;
+                }
+
+                return false;
+            }
+
+            public void Dispose() => ListPool<T>.Release(_snapshot);
         }
 
         public void RefreshLinkedAnimators()
@@ -190,19 +201,8 @@ namespace HonamiAnimationSystem.Runtime.Core
             AnimationCurve transitionCurve = null,
             HonamiControllerTransitionMode mode = HonamiControllerTransitionMode.ContinueEvaluating)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].SetController(newController, transitionDuration, transitionCurve, mode);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull())
+                animator.SetController(newController, transitionDuration, transitionCurve, mode);
         }
 
         /// <summary>
@@ -214,20 +214,10 @@ namespace HonamiAnimationSystem.Runtime.Core
             AnimationCurve transitionCurve = null,
             HonamiControllerTransitionMode? mode = null)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
+            foreach (HonamiAnimator animator in SweepFull())
             {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    HonamiAnimator animator = sweep[i];
-                    if (animator != null && animator.TryGetComponent<HonamiControllerProfile>(out var profile))
-                        profile.SetProfile(stateName, transitionDuration, transitionCurve, mode);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
+                if (animator.TryGetComponent<HonamiControllerProfile>(out var profile))
+                    profile.SetProfile(stateName, transitionDuration, transitionCurve, mode);
             }
         }
 
@@ -249,30 +239,15 @@ namespace HonamiAnimationSystem.Runtime.Core
         /// <summary>
         /// Fires an action on every linked animator the target accepts. Returns how many reacted.
         /// </summary>
-        /// <summary>
-        /// Fires an action on every linked animator the target accepts. Returns how many reacted.
-        /// </summary>
         public int SetActionID(HonamiActionID actionId, float transitionDuration = 0.25f, in HonamiLinkedTarget target = default)
         {
             if (actionId == null) return 0;
 
             int reached = 0;
-            List<HonamiAnimatorBase> sweep = BeginLinkedSweep();
-
-            try
+            foreach (HonamiAnimatorBase animator in SweepLinked(target))
             {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].ReactToAction(actionId, transitionDuration);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
+                animator.ReactToAction(actionId, transitionDuration);
+                reached++;
             }
 
             return reached;
@@ -285,22 +260,10 @@ namespace HonamiAnimationSystem.Runtime.Core
         public int PlayState(string stateName, float transitionDuration = 0.25f, in HonamiLinkedTarget target = default)
         {
             int reached = 0;
-            List<HonamiAnimatorBase> sweep = BeginLinkedSweep();
-
-            try
+            foreach (HonamiAnimatorBase animator in SweepLinked(target))
             {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].Play(stateName, transitionDuration);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
+                animator.Play(stateName, transitionDuration);
+                reached++;
             }
 
             return reached;
@@ -312,22 +275,10 @@ namespace HonamiAnimationSystem.Runtime.Core
         public int PlayState(int stateHash, float transitionDuration = 0.25f, in HonamiLinkedTarget target = default)
         {
             int reached = 0;
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
+            foreach (HonamiAnimator animator in SweepFull(target))
             {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].PlayState(stateHash, transitionDuration);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
+                animator.PlayState(stateHash, transitionDuration);
+                reached++;
             }
 
             return reached;
@@ -335,19 +286,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void TrySkipState(int stateHashToSkip, int targetStateHash, float transitionDuration = 0.25f, int layer = 0, bool forceRestart = false, AnimationCurve curve = null, float destinationStartTime = 0f)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].TrySkipState(stateHashToSkip, targetStateHash, transitionDuration, layer, forceRestart, curve, destinationStartTime);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull())
+                animator.TrySkipState(stateHashToSkip, targetStateHash, transitionDuration, layer, forceRestart, curve, destinationStartTime);
         }
 
         public void TrySkipState(string stateToSkip, string targetState, float transitionDuration = 0.25f, int layer = 0, bool forceRestart = false, AnimationCurve curve = null, float destinationStartTime = 0f)
@@ -355,36 +295,14 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void TrySkipStateByGuid(string guidToSkip, string targetGuid, float transitionDuration = 0.25f, int layer = 0, bool forceRestart = false, AnimationCurve curve = null, float destinationStartTime = 0f)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].TrySkipStateByGuid(guidToSkip, targetGuid, transitionDuration, layer, forceRestart, curve, destinationStartTime);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull())
+                animator.TrySkipStateByGuid(guidToSkip, targetGuid, transitionDuration, layer, forceRestart, curve, destinationStartTime);
         }
 
         public void TryAutoSkipState(int stateHashToSkip, int layer = 0, bool ignoreExitTime = false, bool cancelEvents = false)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].TryAutoSkipState(stateHashToSkip, layer, ignoreExitTime, cancelEvents);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull())
+                animator.TryAutoSkipState(stateHashToSkip, layer, ignoreExitTime, cancelEvents);
         }
 
         public void TryAutoSkipState(string stateToSkip, int layer = 0, bool ignoreExitTime = false, bool cancelEvents = false)
@@ -392,19 +310,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void TryAutoSkipStateByGuid(string guidToSkip, int layer = 0, bool ignoreExitTime = false, bool cancelEvents = false)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].TryAutoSkipStateByGuid(guidToSkip, layer, ignoreExitTime, cancelEvents);
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull())
+                animator.TryAutoSkipStateByGuid(guidToSkip, layer, ignoreExitTime, cancelEvents);
         }
 
         public void SetFloat(string name, float value, in HonamiLinkedTarget target = default)
@@ -412,24 +319,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void SetFloat(int id, float value, in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-            int reached = 0;
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].SetFloat(id, value);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull(target))
+                animator.SetFloat(id, value);
         }
 
         public void SetInteger(string name, int value, in HonamiLinkedTarget target = default)
@@ -437,24 +328,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void SetInteger(int id, int value, in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-            int reached = 0;
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].SetInteger(id, value);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull(target))
+                animator.SetInteger(id, value);
         }
 
         public void SetBool(string name, bool value, in HonamiLinkedTarget target = default)
@@ -462,24 +337,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void SetBool(int id, bool value, in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-            int reached = 0;
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].SetBool(id, value);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull(target))
+                animator.SetBool(id, value);
         }
 
         public void SetTrigger(string name, in HonamiLinkedTarget target = default)
@@ -487,24 +346,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void SetTrigger(int id, in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-            int reached = 0;
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].SetTrigger(id);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull(target))
+                animator.SetTrigger(id);
         }
 
         public void ResetTrigger(string name, in HonamiLinkedTarget target = default)
@@ -512,24 +355,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void ResetTrigger(int id, in HonamiLinkedTarget target = default)
         {
-            List<HonamiAnimator> sweep = BeginFullSweep();
-            int reached = 0;
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (target.IsSatisfied(reached)) break;
-                    if (!target.Accepts(sweep[i], transform, reached)) continue;
-
-                    sweep[i].ResetTrigger(id);
-                    reached++;
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimator animator in SweepFull(target))
+                animator.ResetTrigger(id);
         }
 
         public void SetLayerWeight(int layer, float weight)
@@ -558,19 +385,8 @@ namespace HonamiAnimationSystem.Runtime.Core
 
         public void StopAll()
         {
-            List<HonamiAnimatorBase> sweep = BeginLinkedSweep();
-
-            try
-            {
-                for (int i = 0; i < sweep.Count; i++)
-                {
-                    if (sweep[i] != null) sweep[i].StopAll();
-                }
-            }
-            finally
-            {
-                EndSweep(sweep);
-            }
+            foreach (HonamiAnimatorBase animator in SweepLinked())
+                animator.StopAll();
         }
 
         public void TriggerEvent(string eventName)

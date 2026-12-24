@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -14,7 +13,6 @@ namespace HonamiAnimationSystem.Editor
     public sealed class HonamiAvatarMaskEditorWindow : EditorWindow
     {
         private HonamiAvatarMask _mask;
-        private SerializedObject _so;
 
         private VisualElement _mainContent;
         private Label _statusLabel;
@@ -22,18 +20,7 @@ namespace HonamiAnimationSystem.Editor
         private ObjectField _assetField;
         private bool _isDraggingSlider;
         private bool _symmetryEnabled = false;
-        private sealed class BoneNode
-        {
-            public int index;
-            public string path;
-            public string name;
-            public int depth;
-            public bool isExpanded = true;
-            public BoneNode parent;
-            public List<BoneNode> children = new();
-            public VisualElement element;
-        }
-        private List<BoneNode> _dfSNodes = new();
+        private readonly HonamiBoneTree _boneTree = new();
 
         private static readonly Color ColBg = HonamiGraphStyles.WindowBg;
         private static readonly Color ColFull = HonamiGraphStyles.Green;
@@ -110,6 +97,7 @@ namespace HonamiAnimationSystem.Editor
             toolsRow.style.marginBottom = 8;
             var searchField = new ToolbarSearchField();
             searchField.style.flexGrow = 1;
+            searchField.style.flexShrink = 1;
             searchField.RegisterValueChangedCallback(evt =>
             {
                 _searchString = evt.newValue;
@@ -120,6 +108,7 @@ namespace HonamiAnimationSystem.Editor
             var symmetryToggle = new Toggle("Symmetry") { value = _symmetryEnabled };
             symmetryToggle.style.marginLeft = 10;
             symmetryToggle.style.width = 90;
+            symmetryToggle.labelElement.style.minWidth = 0;
             symmetryToggle.style.alignSelf = Align.Center;
             symmetryToggle.RegisterValueChangedCallback(evt => _symmetryEnabled = evt.newValue);
             toolsRow.Add(symmetryToggle);
@@ -143,6 +132,7 @@ namespace HonamiAnimationSystem.Editor
 
             _mainContent = new VisualElement();
             _mainContent.style.flexGrow = 1;
+            _mainContent.style.flexBasis = 0;
             _mainContent.style.flexShrink = 1;
             rootVisualElement.Add(_mainContent);
 
@@ -159,7 +149,6 @@ namespace HonamiAnimationSystem.Editor
         private void LoadMask(HonamiAvatarMask target)
         {
             _mask = target;
-            _so = target != null ? new SerializedObject(target) : null;
             if (_assetField != null && _assetField.value != target)
             {
                 _assetField.SetValueWithoutNotify(target);
@@ -275,16 +264,7 @@ namespace HonamiAnimationSystem.Editor
                 BuildWeightList();
             }
 
-            var saveRow = HonamiGraphStyles.Row();
-            saveRow.style.justifyContent = Justify.Center;
-            saveRow.style.marginTop = 10;
-            saveRow.style.flexShrink = 0;
-            var saveBtn = new Button(SaveAsset) { text = "Save Asset" };
-            saveBtn.style.height = 28;
-            saveBtn.style.paddingLeft = saveBtn.style.paddingRight = 14;
-            saveBtn.style.unityFontStyleAndWeight = FontStyle.Bold;
-            saveRow.Add(saveBtn);
-            _mainContent.Add(saveRow);
+            _mainContent.Add(HonamiGraphStyles.SaveRow(SaveAsset));
         }
 
         private void BuildWeightList()
@@ -299,13 +279,14 @@ namespace HonamiAnimationSystem.Editor
 
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.style.flexGrow = 1;
+            scroll.style.flexBasis = 0;
             scroll.style.flexShrink = 1;
 
             BuildHierarchy();
 
-            for (int i = 0; i < _dfSNodes.Count; i++)
+            for (int i = 0; i < _boneTree.Nodes.Count; i++)
             {
-                var row = BuildWeightRow(_dfSNodes[i], i);
+                var row = BuildWeightRow(_boneTree.Nodes[i], i);
                 scroll.Add(row);
             }
             UpdateVisibility();
@@ -315,46 +296,16 @@ namespace HonamiAnimationSystem.Editor
 
         private void BuildHierarchy()
         {
-            _dfSNodes.Clear();
+            _boneTree.Clear();
             if (_mask == null) return;
-            var dict = new Dictionary<string, BoneNode>();
-            var roots = new List<BoneNode>();
 
             for (int i = 0; i < _mask.boneWeights.Count; i++)
-            {
-                var bw = _mask.boneWeights[i];
-                string dName = GetBoneDisplayName(bw.bonePath);
-                dict[bw.bonePath] = new BoneNode { index = i, path = bw.bonePath, name = dName };
-            }
+                _boneTree.Add(i, _mask.boneWeights[i].bonePath, GetBoneDisplayName(_mask.boneWeights[i].bonePath));
 
-            foreach (var kvp in dict)
-            {
-                var n = kvp.Value;
-                int slash = n.path.LastIndexOf('/');
-                if (slash >= 0)
-                {
-                    string p = n.path.Substring(0, slash);
-                    if (dict.TryGetValue(p, out var pNode))
-                    {
-                        pNode.children.Add(n);
-                        n.parent = pNode;
-                        continue;
-                    }
-                }
-                roots.Add(n);
-            }
-
-            void DFS(BoneNode n, int d)
-            {
-                n.depth = d;
-                _dfSNodes.Add(n);
-                foreach (var c in n.children) DFS(c, d + 1);
-            }
-
-            foreach (var r in roots) DFS(r, 0);
+            _boneTree.Build();
         }
 
-        private VisualElement BuildWeightRow(BoneNode node, int displayIndex)
+        private VisualElement BuildWeightRow(HonamiBoneTree.Node node, int displayIndex)
         {
             int i = node.index;
             var bw = _mask.boneWeights[i];
@@ -372,47 +323,7 @@ namespace HonamiAnimationSystem.Editor
             row.Radius(4);
             row.style.opacity = active ? 1f : 0.45f;
 
-            var indent = new VisualElement();
-            indent.style.width = node.depth * 14;
-            row.Add(indent);
-
-            var expandBtn = new Button();
-            expandBtn.style.width = 16;
-            expandBtn.style.height = 16;
-            expandBtn.style.backgroundColor = Color.clear;
-            expandBtn.BorderWidth(0);
-            expandBtn.Padding(0);
-            expandBtn.style.fontSize = 10;
-            expandBtn.name = "expandBtn";
-            if (node.children.Count > 0)
-            {
-                expandBtn.text = node.isExpanded ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                expandBtn.RegisterCallback<ClickEvent>(evt =>
-                {
-                    bool targetState = !node.isExpanded;
-                    if (evt.altKey)
-                    {
-                        void SetExpandedRec(BoneNode n, bool s)
-                        {
-                            n.isExpanded = s;
-                            if (n.element != null)
-                            {
-                                var btn = n.element.Q<Button>("expandBtn");
-                                if (btn != null) btn.text = s ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                            }
-                            foreach (var c in n.children) SetExpandedRec(c, s);
-                        }
-                        SetExpandedRec(node, targetState);
-                    }
-                    else
-                    {
-                        node.isExpanded = targetState;
-                        expandBtn.text = node.isExpanded ? HonamiEditorSymbols.Collapse : HonamiEditorSymbols.Expand;
-                    }
-                    UpdateVisibility();
-                });
-            }
-            row.Add(expandBtn);
+            HonamiBoneTree.AddIndentAndExpander(row, node, UpdateVisibility);
 
             string displayName = GetBoneDisplayName(bw.bonePath);
 
@@ -588,7 +499,7 @@ namespace HonamiAnimationSystem.Editor
 
         private void UpdateRowVisuals(int index, float t)
         {
-            var node = _dfSNodes.Find(n => n.index == index);
+            var node = _boneTree.Nodes.Find(n => n.index == index);
             if (node == null || node.element == null) return;
 
             var fill = node.element.Q<VisualElement>("fill");
@@ -606,39 +517,7 @@ namespace HonamiAnimationSystem.Editor
 
         private void UpdateVisibility()
         {
-            if (_mask == null || _dfSNodes == null) return;
-            bool isSearching = !string.IsNullOrEmpty(_searchString);
-            string q = _searchString?.ToLower() ?? "";
-
-            for (int i = 0; i < _dfSNodes.Count; i++)
-            {
-                var n = _dfSNodes[i];
-                bool visible = true;
-
-                if (isSearching)
-                {
-                    visible = (n.name != null && n.name.ToLower().Contains(q)) ||
-                              (n.path != null && n.path.ToLower().Contains(q));
-                }
-                else
-                {
-                    var p = n.parent;
-                    while (p != null)
-                    {
-                        if (!p.isExpanded)
-                        {
-                            visible = false;
-                            break;
-                        }
-                        p = p.parent;
-                    }
-                }
-
-                if (n.element != null)
-                {
-                    n.element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-                }
-            }
+            if (_mask != null) _boneTree.ApplyVisibility(_searchString);
         }
 
         private void SetFilteredWeights(float value)

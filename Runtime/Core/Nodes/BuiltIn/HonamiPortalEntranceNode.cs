@@ -1,4 +1,3 @@
-using System.Collections.Generic;
 using UnityEngine.Playables;
 
 namespace HonamiAnimationSystem.Runtime.Core

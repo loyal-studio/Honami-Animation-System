@@ -688,7 +688,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                 Quaternion footRot = leg.foot.rotation;
                 Quaternion toesRot = leg.toes != null ? leg.toes.rotation : Quaternion.identity;
 
-                SolveTwoBoneIKOnTransforms(leg, deltaTime);
+                SolveTwoBoneIKOnTransforms(leg);
 
                 leg.foot.rotation = footRot;
                 if (leg.toes != null) leg.toes.rotation = toesRot;
@@ -698,7 +698,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             }
         }
 
-        private void SolveTwoBoneIKOnTransforms(HonamiFootIKLeg leg, float deltaTime)
+        private void SolveTwoBoneIKOnTransforms(HonamiFootIKLeg leg)
         {
             float effectiveWeight = leg._currentIKWeight * EffectiveWeight;
             Vector3 A = leg.thigh.position, B = leg.calf.position, C = leg.foot.position;

@@ -194,8 +194,8 @@ namespace HonamiAnimationSystem.Runtime.Core
                 float sx = 0, sy = 0, sz = 0;
 
                 var mixer = layerMixers[i];
-                AccumulateStateConstraint(states, statesCount, mixer, i, layerStates[i].CurrentStateIndex,  layerStates[i].TransientStateIndex, transientPortIndex, ref px, ref py, ref pz, ref rx, ref ry, ref rz, ref sx, ref sy, ref sz);
-                AccumulateStateConstraint(states, statesCount, mixer, i, layerStates[i].PreviousStateIndex, layerStates[i].TransientStateIndex, transientPortIndex, ref px, ref py, ref pz, ref rx, ref ry, ref rz, ref sx, ref sy, ref sz);
+                AccumulateStateConstraint(states, statesCount, mixer, layerStates[i].CurrentStateIndex,  layerStates[i].TransientStateIndex, transientPortIndex, ref px, ref py, ref pz, ref rx, ref ry, ref rz, ref sx, ref sy, ref sz);
+                AccumulateStateConstraint(states, statesCount, mixer, layerStates[i].PreviousStateIndex, layerStates[i].TransientStateIndex, transientPortIndex, ref px, ref py, ref pz, ref rx, ref ry, ref rz, ref sx, ref sy, ref sz);
 
                 _lockPosX += layerWeight * px;
                 _lockPosY += layerWeight * py;
@@ -238,7 +238,6 @@ namespace HonamiAnimationSystem.Runtime.Core
             HonamiState[]                states,
             int                          statesCount,
             AnimationMixerPlayable       mixer,
-            int                          layerIdx,
             int                          statePortIdx,
             int                          transientStateIndex,
             int                          transientPortIndex,

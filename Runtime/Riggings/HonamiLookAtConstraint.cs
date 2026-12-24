@@ -420,11 +420,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
         private HonamiLookAtTarget[] _resolvedAvatarTargets;
         private Animator _cachedAnimator;
         private Transform _boundTarget;
-        private HonamiAnimator _cachedHonamiAnimator;
-        private HonamiBoneReplacer _cachedBoneReplacer;
-        private bool _avatarComponentsCached;
-        private Transform[] _resolvedAvatarBones;
-        private bool _avatarBonesResolved;
+        private HonamiAvatarBoneCache _avatarBones;
 
         private Quaternion[] _smoothedRotations;
         private bool[] _isInitialized;
@@ -434,10 +430,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
 
         public override void ResetRig()
         {
-            _avatarComponentsCached = false;
-            _avatarBonesResolved = false;
-            _cachedHonamiAnimator = null;
-            _cachedBoneReplacer = null;
+            _avatarBones.Reset();
             InvalidateAxisOffsetCache();
 
             if (_nativeSmoothed.IsCreated)
@@ -667,7 +660,12 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             if (_resolvedAvatarTargets == null || _resolvedAvatarTargets.Length < avatarTargets.Length)
                 System.Array.Resize(ref _resolvedAvatarTargets, avatarTargets.Length);
 
-            EnsureAvatarBoneCache();
+            bool rebuild = _avatarBones.Prepare(avatarTargets.Length);
+            for (int i = 0; i < avatarTargets.Length; i++)
+            {
+                ref readonly var entry = ref avatarTargets[i];
+                _avatarBones.Refresh(i, entry.enabled, rebuild, transform, honamiAnimator, entry.boneName, entry.bonePath);
+            }
 
             int count = 0;
             var span = new ReadOnlySpan<HonamiAvatarLookAtTarget>(avatarTargets);
@@ -676,7 +674,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                 ref readonly var entry = ref span[i];
                 if (!entry.enabled) continue;
 
-                Transform bone = _resolvedAvatarBones[i];
+                Transform bone = _avatarBones[i];
                 if (bone == null) continue;
 
                 _resolvedAvatarTargets[count++] = new HonamiLookAtTarget
@@ -693,74 +691,6 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             }
 
             return count;
-        }
-
-        // Resolving a bone walks the hierarchy by path and scans the replacer list by name, so it is
-        // done once per binding instead of per frame; ResetRig drops the cache when either can change.
-        private void EnsureAvatarBoneCache()
-        {
-            bool rebuild = !_avatarBonesResolved
-                           || _resolvedAvatarBones == null
-                           || _resolvedAvatarBones.Length != avatarTargets.Length;
-
-            if (rebuild)
-            {
-                if (_resolvedAvatarBones == null || _resolvedAvatarBones.Length != avatarTargets.Length)
-                    _resolvedAvatarBones = new Transform[avatarTargets.Length];
-
-                _avatarBonesResolved = true;
-            }
-
-            for (int i = 0; i < avatarTargets.Length; i++)
-            {
-                if (!avatarTargets[i].enabled)
-                {
-                    _resolvedAvatarBones[i] = null;
-                    continue;
-                }
-
-                // an entry that stayed unresolved keeps retrying, so a bone spawned later still binds
-                if (rebuild || _resolvedAvatarBones[i] == null)
-                    _resolvedAvatarBones[i] = ResolveAvatarBone(in avatarTargets[i]);
-            }
-        }
-
-        private Transform ResolveAvatarBone(in HonamiAvatarLookAtTarget entry)
-        {
-            if (!_avatarComponentsCached)
-            {
-                _cachedHonamiAnimator = honamiAnimator;
-                if (_cachedHonamiAnimator == null)
-                {
-                    Transform p = transform.parent;
-                    while (p != null)
-                    {
-                        if (p.TryGetComponent(out _cachedHonamiAnimator)) break;
-                        p = p.parent;
-                    }
-                }
-                
-                if (_cachedHonamiAnimator != null)
-                {
-                    _cachedHonamiAnimator.TryGetComponent(out _cachedBoneReplacer);
-                }
-                
-                _avatarComponentsCached = true;
-            }
-
-            if (_cachedHonamiAnimator == null) return null;
-
-            Transform root = _cachedHonamiAnimator.transform;
-            Transform source = string.IsNullOrEmpty(entry.bonePath) ? root : root.Find(entry.bonePath);
-
-            if (_cachedBoneReplacer != null)
-            {
-                Transform replacement = _cachedBoneReplacer.GetReplacement(entry.boneName);
-                if (replacement != null) return replacement;
-                if (_cachedBoneReplacer.disableUnreplacedBones) return null;
-            }
-
-            return source;
         }
 
         public override void ProcessRig(float deltaTime)
@@ -853,7 +783,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
             }
             else
             {
-                if (!TryGetLookRotation(obj, index, out Quaternion baseLookRotation)) return;
+                if (!TryGetLookRotation(obj, out Quaternion baseLookRotation)) return;
                 worldTargetRotation = baseLookRotation * _cachedAxisOffsets[index] * Quaternion.Euler(data.rotationOffset);
 
                 if (lookAtType == HonamiLookAtType.Additive)
@@ -915,7 +845,7 @@ namespace HonamiAnimationSystem.Runtime.Riggings
                 obj.localPosition += data.positionOffset * safeWeight;
         }
 
-        private bool TryGetLookRotation(Transform obj, int index, out Quaternion rotation)
+        private bool TryGetLookRotation(Transform obj, out Quaternion rotation)
         {
             Vector3 eyePos;
             if (lookAtMode == HonamiLookAtMode.DirectPosition)

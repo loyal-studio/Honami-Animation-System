@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.Pool;
 
 namespace HonamiAnimationSystem.Runtime.Core
 {
@@ -12,10 +13,7 @@ namespace HonamiAnimationSystem.Runtime.Core
     public static class HonamiLinkedAction
     {
         private static readonly Dictionary<HonamiActionID, HashSet<HonamiAnimatorBase>> _registry = new();
-        private static readonly List<HonamiAnimatorBase> _iterationBuffer = new();
-        private static readonly List<(float distanceSq, HonamiAnimatorBase animator)> _sortBuffer = new();
         private static readonly List<HonamiActionID> _emptyKeysScratch = new();
-        private static int _broadcastDepth;
 
         /// <summary>
         /// Fires an action on every registered animator matching <paramref name="filter"/>, up to <paramref name="limit"/> of them.
@@ -28,10 +26,8 @@ namespace HonamiAnimationSystem.Runtime.Core
             int limit = int.MaxValue)
         {
             int fired = 0;
-            List<HonamiAnimatorBase> buffer = Snapshot(actionId, limit);
-            _broadcastDepth++;
 
-            try
+            using (Snapshot(actionId, limit, out List<HonamiAnimatorBase> buffer))
             {
                 for (int i = 0; i < buffer.Count && fired < limit; i++)
                 {
@@ -41,11 +37,6 @@ namespace HonamiAnimationSystem.Runtime.Core
                     animator.ReactToAction(actionId, transitionDuration);
                     fired++;
                 }
-            }
-            finally
-            {
-                buffer.Clear();
-                _broadcastDepth--;
             }
 
             return fired;
@@ -132,10 +123,8 @@ namespace HonamiAnimationSystem.Runtime.Core
             if (speed <= 0f) return;
 
             float radiusSq = radius * radius;
-            List<HonamiAnimatorBase> buffer = Snapshot(actionId, int.MaxValue);
-            _broadcastDepth++;
 
-            try
+            using (Snapshot(actionId, int.MaxValue, out List<HonamiAnimatorBase> buffer))
             {
                 for (int i = 0; i < buffer.Count; i++)
                 {
@@ -145,11 +134,6 @@ namespace HonamiAnimationSystem.Runtime.Core
 
                     animator.ReactToAction(actionId, transitionDuration, Mathf.Sqrt(distanceSq) / speed);
                 }
-            }
-            finally
-            {
-                buffer.Clear();
-                _broadcastDepth--;
             }
         }
 
@@ -161,55 +145,39 @@ namespace HonamiAnimationSystem.Runtime.Core
             if (limit <= 0) return;
 
             float radiusSq = radius * radius;
-            List<HonamiAnimatorBase> buffer = Snapshot(actionId, int.MaxValue);
 
-            List<(float distanceSq, HonamiAnimatorBase animator)> sorted =
-                _broadcastDepth == 0 ? _sortBuffer : new List<(float distanceSq, HonamiAnimatorBase animator)>();
-            sorted.Clear();
-
-            for (int i = 0; i < buffer.Count; i++)
+            using (Snapshot(actionId, int.MaxValue, out List<HonamiAnimatorBase> buffer))
+            using (ListPool<(float distanceSq, HonamiAnimatorBase animator)>.Get(out var sorted))
             {
-                HonamiAnimatorBase animator = buffer[i];
-                float distanceSq = Vector3.SqrMagnitude(animator.transform.position - origin);
-                if (distanceSq <= radiusSq) sorted.Add((distanceSq, animator));
-            }
+                for (int i = 0; i < buffer.Count; i++)
+                {
+                    HonamiAnimatorBase animator = buffer[i];
+                    float distanceSq = Vector3.SqrMagnitude(animator.transform.position - origin);
+                    if (distanceSq <= radiusSq) sorted.Add((distanceSq, animator));
+                }
 
-            buffer.Clear();
-            if (sorted.Count == 0) return;
+                sorted.Sort(static (a, b) => a.distanceSq.CompareTo(b.distanceSq));
 
-            sorted.Sort(static (a, b) => a.distanceSq.CompareTo(b.distanceSq));
-
-            _broadcastDepth++;
-            try
-            {
                 int actualLimit = Mathf.Min(limit, sorted.Count);
                 for (int i = 0; i < actualLimit; i++)
                 {
                     sorted[i].animator.ReactToAction(actionId, transitionDuration);
                 }
             }
-            finally
-            {
-                sorted.Clear();
-                _broadcastDepth--;
-            }
         }
 
-        // Snapshotting first keeps a reaction free to register or unregister animators mid-broadcast.
-        // A reaction that broadcasts again re-enters here, so only the outermost sweep owns the shared buffer.
-        private static List<HonamiAnimatorBase> Snapshot(HonamiActionID actionId, int limit)
+        // Snapshotting first keeps a reaction free to register or unregister animators, or to broadcast again.
+        private static PooledObject<List<HonamiAnimatorBase>> Snapshot(HonamiActionID actionId, int limit, out List<HonamiAnimatorBase> buffer)
         {
-            List<HonamiAnimatorBase> buffer = _broadcastDepth == 0 ? _iterationBuffer : new List<HonamiAnimatorBase>();
-            buffer.Clear();
-
-            if (actionId == null || limit <= 0 || !_registry.TryGetValue(actionId, out var animators)) return buffer;
+            PooledObject<List<HonamiAnimatorBase>> lease = ListPool<HonamiAnimatorBase>.Get(out buffer);
+            if (actionId == null || limit <= 0 || !_registry.TryGetValue(actionId, out var animators)) return lease;
 
             foreach (var animator in animators)
             {
                 if (animator != null) buffer.Add(animator);
             }
 
-            return buffer;
+            return lease;
         }
 
         /// <summary>
@@ -269,10 +237,7 @@ namespace HonamiAnimationSystem.Runtime.Core
         private static void ResetStatics()
         {
             _registry.Clear();
-            _iterationBuffer.Clear();
-            _sortBuffer.Clear();
             _emptyKeysScratch.Clear();
-            _broadcastDepth = 0;
         }
     }
 }

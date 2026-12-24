@@ -523,12 +523,8 @@ namespace HonamiAnimationSystem.Editor.Timeline
             FinishClipEdit(added);
         }
 
-        private void DeleteSelectedKeyframes()
+        private Dictionary<int, List<float>> GroupSelectedKeysByBinding()
         {
-            if (_state.IsClipReadOnly || _state.SelectedKeyframes.Count == 0) return;
-
-            Undo.RecordObject(_state.ActiveClip, "Delete Keyframes");
-
             var byBinding = new Dictionary<int, List<float>>();
             foreach (var r in _state.SelectedKeyframes)
             {
@@ -540,7 +536,16 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 list.Add(r.Time);
             }
 
-            foreach (var kv in byBinding)
+            return byBinding;
+        }
+
+        private void DeleteSelectedKeyframes()
+        {
+            if (_state.IsClipReadOnly || _state.SelectedKeyframes.Count == 0) return;
+
+            Undo.RecordObject(_state.ActiveClip, "Delete Keyframes");
+
+            foreach (var kv in GroupSelectedKeysByBinding())
             {
                 if (IsBindingLocked(kv.Key)) continue;
                 var curve = _curveCache.Curves[kv.Key];
@@ -564,18 +569,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
             Undo.RecordObject(_state.ActiveClip, "Set Key Tangents");
 
-            var byBinding = new Dictionary<int, List<float>>();
-            foreach (var r in _state.SelectedKeyframes)
-            {
-                if (!byBinding.TryGetValue(r.Binding, out var list))
-                {
-                    list = new List<float>();
-                    byBinding[r.Binding] = list;
-                }
-                list.Add(r.Time);
-            }
-
-            foreach (var kv in byBinding)
+            foreach (var kv in GroupSelectedKeysByBinding())
             {
                 if (IsBindingLocked(kv.Key)) continue;
                 var curve = _curveCache.Curves[kv.Key];

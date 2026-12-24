@@ -1,6 +1,5 @@
 using System.Collections.Generic;
 using UnityEditor;
-using UnityEngine;
 using HonamiAnimationSystem.Runtime.Core;
 
 namespace HonamiAnimationSystem.Editor.Core

@@ -64,7 +64,13 @@ namespace HonamiAnimationSystem.Runtime.Core
                     continue;
                 }
 
-                Playable clipOutput = CreateClipOutput(graph, state, randomClip, mirrorFactory);
+                Playable clipOutput = HonamiPlayableFactory.CreateClipOutput(
+                    graph,
+                    randomClip.clip,
+                    randomClip.speed * (state.isReversed ? -state.speed : state.speed),
+                    state.isReversed ? GetStopTime(randomClip) : randomClip.startTime,
+                    state.loop,
+                    randomClip.mirror ? mirrorFactory : null);
                 graph.Connect(clipOutput, 0, mixer, i);
                 mixer.SetInputWeight(i, 0f);
             }
@@ -118,39 +124,6 @@ namespace HonamiAnimationSystem.Runtime.Core
 
                 UpdateClipTime(child, randomClip, ctx);
             }
-        }
-
-        private static Playable CreateClipOutput(
-            PlayableGraph graph,
-            HonamiState state,
-            HonamiRandomAnimationClip randomClip,
-            Func<PlayableGraph, Playable> mirrorFactory)
-        {
-            AnimationClipPlayable clipPlayable = AnimationClipPlayable.Create(graph, randomClip.clip);
-            clipPlayable.SetSpeed(randomClip.speed * (state.isReversed ? -state.speed : state.speed));
-            clipPlayable.SetTime(state.isReversed ? GetStopTime(randomClip) : randomClip.startTime);
-            clipPlayable.Play();
-
-            if (state.loop)
-            {
-                clipPlayable.SetDuration(Mathf.Infinity);
-            }
-
-            if (!randomClip.mirror || mirrorFactory == null)
-            {
-                return clipPlayable;
-            }
-
-            Playable mirrorPlayable = mirrorFactory(graph);
-            if (!mirrorPlayable.IsValid())
-            {
-                return clipPlayable;
-            }
-
-            mirrorPlayable.SetInputCount(1);
-            graph.Connect(clipPlayable, 0, mirrorPlayable, 0);
-            mirrorPlayable.SetInputWeight(0, 1f);
-            return mirrorPlayable;
         }
 
         private float GetSelectedOrMaxDuration(HonamiNodeRuntime runtime)

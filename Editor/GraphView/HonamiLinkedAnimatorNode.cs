@@ -27,7 +27,7 @@ namespace HonamiAnimationSystem.Editor
 
             titleContainer.style.display = DisplayStyle.None;
 
-            BuildCustomUI(brainNode, graphView);
+            BuildCustomUI(brainNode);
 
             var divider = this.Q("divider");
             if (divider != null) divider.style.display = DisplayStyle.None;
@@ -79,7 +79,7 @@ namespace HonamiAnimationSystem.Editor
             outputContainer.style.display = DisplayStyle.Flex;
         }
 
-        private void BuildCustomUI(HonamiLinkedAnimatorNodeBase brainNode, HonamiLinkedAnimatorGraphView graphView)
+        private void BuildCustomUI(HonamiLinkedAnimatorNodeBase brainNode)
         {
             string nodeCss = GetNodeCssFromType(brainNode);
             string topCss = nodeCss.Replace("honami-node-", "honami-node-top-");

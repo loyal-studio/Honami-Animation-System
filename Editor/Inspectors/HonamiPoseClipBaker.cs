@@ -717,8 +717,8 @@ namespace HonamiAnimationSystem.Editor.Riggings
                     }
                 }
 
-                Vector3 posOffset = Vector3.zero;
-                Vector3 rotOffset = Vector3.zero;
+                Vector3 posOffset;
+                Vector3 rotOffset;
 
                 if (isWorld)
                 {

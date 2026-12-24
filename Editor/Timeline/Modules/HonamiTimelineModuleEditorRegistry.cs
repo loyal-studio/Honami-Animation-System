@@ -10,7 +10,6 @@ namespace HonamiAnimationSystem.Editor.Timeline
     {
         private static Dictionary<Type, HonamiTimelineModuleEditor> _editorByModuleType;
         private static List<Type> _moduleTypes;
-        private static readonly HashSet<Type> ReportedTypes = new();
 
         public static IReadOnlyList<Type> ModuleTypes
         {

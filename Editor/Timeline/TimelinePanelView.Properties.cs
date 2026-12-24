@@ -108,7 +108,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
             if (_state.SelectedTimelineItems.Count == 1)
             {
-                BuildItemProperties(root, modulesObject, _state.SelectedTimelineItems[0]);
+                BuildItemProperties(root, _state.SelectedTimelineItems[0]);
                 return;
             }
 
@@ -128,7 +128,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
             if (_state.SelectedModule != null)
             {
-                BuildModuleProperties(root, modulesObject, _state.SelectedModule);
+                BuildModuleProperties(root, _state.SelectedModule);
                 return;
             }
 
@@ -237,7 +237,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             });
         }
 
-        private void BuildModuleProperties(VisualElement root, SerializedObject modulesObject, HonamiTimelineModule module)
+        private void BuildModuleProperties(VisualElement root, HonamiTimelineModule module)
         {
             var container = _state.ActiveContainer;
             if (container == null || module == null) return;
@@ -469,7 +469,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             _rebuild();
         }
 
-        private void BuildItemProperties(VisualElement root, SerializedObject modulesObject, HonamiTimelineItem item)
+        private void BuildItemProperties(VisualElement root, HonamiTimelineItem item)
         {
             var container = _state.ActiveContainer;
             if (container == null || item == null) return;
@@ -637,13 +637,6 @@ namespace HonamiAnimationSystem.Editor.Timeline
         private void AddToggle(VisualElement root, string label, bool value, Action<bool> changed)
         {
             var field = new Toggle(label) { value = value };
-            field.RegisterValueChangedCallback(evt => { changed(evt.newValue); _rebuild(); });
-            root.Add(field);
-        }
-
-        private void AddEnum(VisualElement root, string label, Enum value, Action<Enum> changed)
-        {
-            var field = new EnumField(label, value);
             field.RegisterValueChangedCallback(evt => { changed(evt.newValue); _rebuild(); });
             root.Add(field);
         }

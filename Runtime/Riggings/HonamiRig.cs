@@ -18,6 +18,11 @@ namespace HonamiAnimationSystem.Runtime.Riggings
 
         public float EffectiveWeight => weight * weightScale;
 
+        /// <summary>
+        /// True for rigs that correct the finished pose and must run after every other rig.
+        /// </summary>
+        public virtual bool RunsLast => false;
+
         public abstract void ProcessRig(float deltaTime);
         public abstract void ResetRig();
 

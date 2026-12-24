@@ -1116,7 +1116,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                     if (evt.button == 1)
                     {
                         _rebuild();
-                        ShowModuleHeaderMenu(row.Module, header);
+                        ShowModuleHeaderMenu(row.Module);
                     }
                     else if (evt.clickCount == 2)
                     {

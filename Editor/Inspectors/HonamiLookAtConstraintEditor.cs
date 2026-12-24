@@ -1,6 +1,5 @@
 using UnityEditor;
 using UnityEngine;
-using HonamiAnimationSystem.Runtime.Core;
 using HonamiAnimationSystem.Runtime.Riggings;
 
 namespace HonamiAnimationSystem.Editor.Riggings
@@ -19,9 +18,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
         private SerializedProperty _worldUpAxis;
         private SerializedProperty _boneUpLocalAxis;
         private SerializedProperty _targets;
-        private SerializedProperty _honamiAnimator;
-        private SerializedProperty _avatar;
-        private SerializedProperty _avatarTargets;
+        private HonamiAvatarTargetList _avatarTargets;
         private SerializedProperty _lerpSpeed;
         private SerializedProperty _limitAngle;
         private SerializedProperty _maxAngle;
@@ -41,9 +38,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             _worldUpAxis = serializedObject.FindProperty("worldUpAxis");
             _boneUpLocalAxis = serializedObject.FindProperty("boneUpLocalAxis");
             _targets = serializedObject.FindProperty("targets");
-            _honamiAnimator = serializedObject.FindProperty("honamiAnimator");
-            _avatar = serializedObject.FindProperty("avatar");
-            _avatarTargets = serializedObject.FindProperty("avatarTargets");
+            _avatarTargets = new HonamiAvatarTargetList(serializedObject, DrawAimSettings, ApplyAvatarTargetDefaults);
             _lerpSpeed = serializedObject.FindProperty("lerpSpeed");
             _limitAngle = serializedObject.FindProperty("limitAngle");
             _maxAngle = serializedObject.FindProperty("maxAngle");
@@ -88,7 +83,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             EditorGUILayout.Space(5);
             if (_targetSource.enumValueIndex == (int)HonamiLookAtTargetSource.Avatar)
             {
-                DrawAvatarTargets();
+                _avatarTargets.Draw();
             }
             else
             {
@@ -157,79 +152,7 @@ namespace HonamiAnimationSystem.Editor.Riggings
             }
         }
 
-        private void DrawAvatarTargets()
-        {
-            HonamiInspectorGUI.SectionHeader("AVATAR OBJECTS");
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                EditorGUILayout.PropertyField(_honamiAnimator);
-                EditorGUILayout.PropertyField(_avatar);
-
-                using (new EditorGUILayout.HorizontalScope())
-                {
-                    if (GUILayout.Button("Populate From Avatar", GUILayout.Height(24)))
-                    {
-                        PopulateFromAvatar();
-                    }
-
-                    if (GUILayout.Button("Validate Animator", GUILayout.Height(24)))
-                    {
-                        ValidateAnimator();
-                    }
-
-                    if (GUILayout.Button("Clear", GUILayout.Width(70), GUILayout.Height(24)))
-                    {
-                        _avatarTargets.ClearArray();
-                    }
-                }
-            }
-
-            EditorGUILayout.Space(5);
-            using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-            {
-                int newSize = EditorGUILayout.IntField("Count", _avatarTargets.arraySize);
-                if (newSize != _avatarTargets.arraySize) _avatarTargets.arraySize = newSize;
-
-                for (int i = 0; i < _avatarTargets.arraySize; i++)
-                {
-                    SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(i);
-                    SerializedProperty boneName = element.FindPropertyRelative("boneName");
-                    SerializedProperty bonePath = element.FindPropertyRelative("bonePath");
-                    string label = !string.IsNullOrEmpty(boneName.stringValue) ? boneName.stringValue : bonePath.stringValue;
-                    if (string.IsNullOrEmpty(label)) label = $"Avatar Bone {i}";
-
-                    using (new EditorGUILayout.VerticalScope(EditorStyles.helpBox))
-                    {
-                        using (new EditorGUILayout.HorizontalScope())
-                        {
-                            element.isExpanded = EditorGUILayout.Foldout(element.isExpanded, label, true);
-                            if (GUILayout.Button("Remove", EditorStyles.miniButton, GUILayout.Width(70)))
-                            {
-                                _avatarTargets.DeleteArrayElementAtIndex(i);
-                                break;
-                            }
-                        }
-
-                        if (element.isExpanded)
-                        {
-                            EditorGUILayout.PropertyField(element.FindPropertyRelative("enabled"));
-                            EditorGUILayout.PropertyField(boneName);
-                            EditorGUILayout.PropertyField(bonePath);
-                            DrawAvatarTargetSettings(element);
-                        }
-                    }
-                }
-
-                if (GUILayout.Button("Add Bone", GUILayout.Height(25)))
-                {
-                    _avatarTargets.InsertArrayElementAtIndex(_avatarTargets.arraySize);
-                    SerializedProperty newElement = _avatarTargets.GetArrayElementAtIndex(_avatarTargets.arraySize - 1);
-                    SetDefaultAvatarTarget(newElement, string.Empty, string.Empty);
-                }
-            }
-        }
-
-        private void DrawAvatarTargetSettings(SerializedProperty prop)
+        private static void DrawAimSettings(SerializedProperty prop)
         {
             EditorGUILayout.Space(2);
             using (new EditorGUI.IndentLevelScope())
@@ -247,87 +170,8 @@ namespace HonamiAnimationSystem.Editor.Riggings
             }
         }
 
-        private void PopulateFromAvatar()
+        private static void ApplyAvatarTargetDefaults(SerializedProperty prop)
         {
-            HonamiAvatar sourceAvatar = _avatar.objectReferenceValue as HonamiAvatar;
-            if (sourceAvatar == null && _honamiAnimator.objectReferenceValue is HonamiAnimator animator)
-                sourceAvatar = animator.Avatar;
-
-            if (sourceAvatar == null)
-            {
-                Debug.LogWarning("HonamiLookAtConstraint: assign a Honami Avatar or a Honami Animator with Avatar first.");
-                return;
-            }
-
-            _avatarTargets.ClearArray();
-            for (int i = 0; i < sourceAvatar.bones.Count; i++)
-            {
-                var bone = sourceAvatar.bones[i];
-                if (!bone.enabled) continue;
-
-                _avatarTargets.InsertArrayElementAtIndex(_avatarTargets.arraySize);
-                SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(_avatarTargets.arraySize - 1);
-                SetDefaultAvatarTarget(element, bone.boneName, bone.bonePath);
-            }
-        }
-
-        private void ValidateAnimator()
-        {
-            HonamiAnimator animator = _honamiAnimator.objectReferenceValue as HonamiAnimator;
-            if (animator == null)
-            {
-                Debug.LogWarning("HonamiLookAtConstraint: assign Honami Animator to validate avatar bone paths.");
-                return;
-            }
-
-            Transform root = animator.transform;
-            animator.TryGetComponent(out HonamiBoneReplacer replacer);
-
-            int resolved = 0;
-            int missing = 0;
-
-            for (int i = 0; i < _avatarTargets.arraySize; i++)
-            {
-                SerializedProperty element = _avatarTargets.GetArrayElementAtIndex(i);
-                if (!element.FindPropertyRelative("enabled").boolValue) continue;
-
-                string boneName = element.FindPropertyRelative("boneName").stringValue;
-                string bonePath = element.FindPropertyRelative("bonePath").stringValue;
-                Transform bone = null;
-
-                if (replacer != null)
-                {
-                    bone = replacer.GetReplacement(boneName);
-                    if (bone == null && replacer.disableUnreplacedBones)
-                    {
-                        missing++;
-                        Debug.LogWarning($"HonamiLookAtConstraint: '{boneName}' is disabled by HonamiBoneReplacer because it has no replacement.", animator);
-                        continue;
-                    }
-                }
-
-                if (bone == null)
-                    bone = string.IsNullOrEmpty(bonePath) ? root : root.Find(bonePath);
-
-                if (bone != null)
-                {
-                    resolved++;
-                }
-                else
-                {
-                    missing++;
-                    Debug.LogWarning($"HonamiLookAtConstraint: missing avatar bone '{boneName}' at path '{bonePath}'.", animator);
-                }
-            }
-
-            Debug.Log($"HonamiLookAtConstraint: avatar validation finished. Resolved: {resolved}, Missing: {missing}.", animator);
-        }
-
-        private static void SetDefaultAvatarTarget(SerializedProperty prop, string boneName, string bonePath)
-        {
-            prop.FindPropertyRelative("enabled").boolValue = true;
-            prop.FindPropertyRelative("boneName").stringValue = boneName;
-            prop.FindPropertyRelative("bonePath").stringValue = bonePath;
             prop.FindPropertyRelative("aimAxis").vector3Value = Vector3.forward;
             prop.FindPropertyRelative("upAxis").vector3Value = Vector3.up;
             prop.FindPropertyRelative("rotationOffset").vector3Value = Vector3.zero;
@@ -343,24 +187,9 @@ namespace HonamiAnimationSystem.Editor.Riggings
 
             EditorGUILayout.PropertyField(prop.FindPropertyRelative("transform"), label != null ? new GUIContent(label) : GUIContent.none);
 
-            EditorGUILayout.Space(2);
-            using (new EditorGUI.IndentLevelScope())
-            {
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("aimAxis"));
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("upAxis"));
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("rotationOffset"));
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("positionOffset"));
-
-                EditorGUILayout.Space(2);
-                EditorGUILayout.LabelField("Axis Weights", EditorStyles.miniLabel);
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("weightX"), new GUIContent("X Weight"));
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("weightY"), new GUIContent("Y Weight"));
-                EditorGUILayout.PropertyField(prop.FindPropertyRelative("weightZ"), new GUIContent("Z Weight"));
-            }
+            DrawAimSettings(prop);
 
             if (showBox) EditorGUILayout.EndVertical();
         }
-
-
     }
 }
