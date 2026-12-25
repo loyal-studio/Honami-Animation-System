@@ -402,8 +402,8 @@ namespace HonamiAnimationSystem.Editor.Timeline
         {
             float maxX = Mathf.Max(0f, _canvasWidth - ViewportWidth());
             float maxY = Mathf.Max(0f, _canvasHeight - ViewportHeight());
-            float x = Mathf.Clamp(_state.ScrollPos.x, 0f, maxX);
-            float y = Mathf.Clamp(_state.ScrollPos.y, 0f, maxY);
+            float x = float.IsFinite(_state.ScrollPos.x) ? Mathf.Clamp(_state.ScrollPos.x, 0f, maxX) : 0f;
+            float y = float.IsFinite(_state.ScrollPos.y) ? Mathf.Clamp(_state.ScrollPos.y, 0f, maxY) : 0f;
             _state.ScrollPos = new Vector2(x, y);
 
             _canvas.style.left = -x;
@@ -491,6 +491,8 @@ namespace HonamiAnimationSystem.Editor.Timeline
             CommitActiveRename(true);
             _elements.Clear();
             _markerElements.Clear();
+            _draggingItemHandle = false;
+            _draggingMarker = false;
             _headers.Clear();
             _canvas.Clear();
             _rulerContent.Clear();

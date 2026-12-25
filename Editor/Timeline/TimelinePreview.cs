@@ -5,43 +5,83 @@ using UnityEditor;
 using UnityEngine;
 using HonamiAnimationSystem.Runtime.Core;
 using HonamiAnimationSystem.Runtime.Riggings;
+using HonamiAnimationSystem.Runtime.Timeline;
 
 namespace HonamiAnimationSystem.Editor.Timeline
 {
+    [Flags]
+    internal enum TransformChannels : byte { Position = 1, Rotation = 2, Scale = 4 }
+
     internal static class TimelinePreview
     {
-        internal static void Sample(TimelineState s)
+        private struct RestPose
         {
-            if (!s.PreviewEnabled) return;
+            private readonly Vector3 _position;
+            private readonly Quaternion _rotation;
+            private readonly Vector3 _scale;
+            public TransformChannels Channels;
 
-            GameObject root = SampleRoot(s);
-            if (s.Mode == TimelineMode.HonamiState && root == null)
-                return;
+            public RestPose(Transform t)
+            {
+                t.GetLocalPositionAndRotation(out _position, out _rotation);
+                _scale = t.localScale;
+                Channels = 0;
+            }
 
-            ResolveComponents(root, out var animator, out var replacer);
+            public readonly void ApplyTo(Transform t)
+            {
+                if ((Channels & TransformChannels.Position) != 0) t.localPosition = _position;
+                if ((Channels & TransformChannels.Rotation) != 0) t.localRotation = _rotation;
+                if ((Channels & TransformChannels.Scale) != 0) t.localScale = _scale;
+            }
+        }
 
-            if (!AnimationMode.InAnimationMode())
-                AnimationMode.StartAnimationMode();
+        private static Dictionary<Transform, RestPose> _rest = new();
+        private static Dictionary<Transform, RestPose> _lastRest = new();
+        private static readonly HashSet<HonamiTimelineModule> FaultedModules = new();
 
-            CreateProxies(s, root, animator, replacer);
+        internal static void Stop()
+        {
+            HonamiTimelineModuleEditorRegistry.StopAllPreviews();
+            if (AnimationMode.InAnimationMode())
+                AnimationMode.StopAnimationMode();
+            _rest.Clear();
+            _lastRest.Clear();
+            FaultedModules.Clear();
+        }
 
-            AnimationMode.BeginSampling();
+        internal static void KeepRest(Transform t, TransformChannels channels)
+        {
+            if (!_rest.TryGetValue(t, out var pose))
+            {
+                if (!_lastRest.TryGetValue(t, out pose)) pose = new RestPose(t);
+                pose.Channels = 0;
+            }
+            pose.Channels |= channels;
+            _rest[t] = pose;
+        }
 
-            SampleState(s, root);
-
-            if (root != null) ApplyAndCleanup(root, animator, replacer);
-
-            AnimationMode.EndSampling();
-
-            if (s.Mode == TimelineMode.HonamiState && root != null)
-                ApplyConstraints(s, root);
-
-            RepaintViews(s);
+        // AnimationMode keeps driven values between passes, so anything built on the current pose would pile up on every tick.
+        private static void RestoreRest()
+        {
+            (_rest, _lastRest) = (_lastRest, _rest);
+            _rest.Clear();
+            foreach (var pair in _lastRest)
+            {
+                if (pair.Key != null) pair.Value.ApplyTo(pair.Key);
+            }
         }
 
         // A timeline drives scene objects through its bindings, so the selection's animator is left alone.
         private static GameObject SampleRoot(TimelineState s) =>
-            s.Mode == TimelineMode.HonamiTimeline ? null : GetAnimationRoot(s, Selection.activeGameObject);
+            s.Mode == TimelineMode.HonamiTimeline ? null : SceneRoot(s);
+
+        // A prefab asset rejects proxies and keeps whatever a preview writes to it, so only scene objects are sampled.
+        private static GameObject SceneRoot(TimelineState s)
+        {
+            var root = ResolvePrefabInstance(GetAnimationRoot(s, Selection.activeGameObject));
+            return root != null && !EditorUtility.IsPersistent(root) ? root : null;
+        }
 
         // Camera shots and screen fades only show in the Game view, which does not repaint on its own in edit mode.
         private static void RepaintViews(TimelineState s)
@@ -63,11 +103,6 @@ namespace HonamiAnimationSystem.Editor.Timeline
         internal static void SampleMany(List<TimelineState> states)
         {
             if (states == null || states.Count == 0) return;
-            if (states.Count == 1)
-            {
-                Sample(states[0]);
-                return;
-            }
 
             SortBySampleOrder(states);
 
@@ -97,36 +132,42 @@ namespace HonamiAnimationSystem.Editor.Timeline
             for (int i = 0; i < states.Count; i++)
                 CreateProxies(states[i], RootBuffer[i], AnimatorBuffer[i], ReplacerBuffer[i]);
 
+            RestoreRest();
+
             AnimationMode.BeginSampling();
-
-            for (int i = 0; i < states.Count; i++)
-                SampleState(states[i], RootBuffer[i]);
-
-            for (int i = 0; i < states.Count; i++)
+            try
             {
-                GameObject root = RootBuffer[i];
-                if (root == null) continue;
+                for (int i = 0; i < states.Count; i++)
+                    SampleState(states[i], RootBuffer[i]);
 
-                bool alreadyProcessed = false;
-                for (int j = 0; j < i; j++)
+                for (int i = 0; i < states.Count; i++)
                 {
-                    if (RootBuffer[j] == root)
+                    GameObject root = RootBuffer[i];
+                    if (root == null) continue;
+
+                    bool alreadyProcessed = false;
+                    for (int j = 0; j < i; j++)
                     {
-                        alreadyProcessed = true;
-                        break;
+                        if (RootBuffer[j] == root)
+                        {
+                            alreadyProcessed = true;
+                            break;
+                        }
                     }
+                    if (!alreadyProcessed)
+                        ApplyAndCleanup(root, AnimatorBuffer[i], ReplacerBuffer[i]);
                 }
-                if (!alreadyProcessed)
-                    ApplyAndCleanup(root, AnimatorBuffer[i], ReplacerBuffer[i]);
+
+                for (int i = 0; i < states.Count; i++)
+                {
+                    var s = states[i];
+                    if (s.PreviewEnabled && s.Mode == TimelineMode.HonamiState && RootBuffer[i] != null)
+                        ApplyConstraints(s, RootBuffer[i]);
+                }
             }
-
-            AnimationMode.EndSampling();
-
-            for (int i = 0; i < states.Count; i++)
+            finally
             {
-                var s = states[i];
-                if (s.PreviewEnabled && s.Mode == TimelineMode.HonamiState && RootBuffer[i] != null)
-                    ApplyConstraints(s, RootBuffer[i]);
+                AnimationMode.EndSampling();
             }
 
             for (int i = 0; i < states.Count; i++)
@@ -177,7 +218,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 SampleModules(s);
             else
             {
-                SampleHonamiState(s);
+                SampleHonamiState(s, root);
                 SampleModules(s);
             }
         }
@@ -198,7 +239,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
         {
             if (root == null || mask == null) return;
 
-            if (s.MaskCache.Root != root || s.MaskCache.Mask != mask)
+            if (s.MaskCache.Root != root || s.MaskCache.Mask != mask || HasDestroyed(s.MaskCache.WeightedTransforms))
             {
                 s.MaskCache.Root = root;
                 s.MaskCache.Mask = mask;
@@ -235,7 +276,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 savedRot[i] = item.t.localRotation;
             }
 
-            if (s.Mode != TimelineMode.HonamiTimeline) SampleHonamiState(s);
+            if (s.Mode != TimelineMode.HonamiTimeline) SampleHonamiState(s, root);
             SampleModules(s);
 
             for (int i = 0; i < count; i++)
@@ -254,6 +295,24 @@ namespace HonamiAnimationSystem.Editor.Timeline
             }
         }
 
+        private static bool HasDestroyed(List<(Transform t, float weight)> weighted)
+        {
+            for (int i = 0; i < weighted.Count; i++)
+            {
+                if (weighted[i].t == null) return true;
+            }
+            return false;
+        }
+
+        private static bool HasDestroyed(Transform[] transforms)
+        {
+            for (int i = 0; i < transforms.Length; i++)
+            {
+                if (transforms[i] == null) return true;
+            }
+            return false;
+        }
+
         private static string GetRelativePath(Transform root, Transform target)
         {
             if (target == root) return string.Empty;
@@ -268,14 +327,11 @@ namespace HonamiAnimationSystem.Editor.Timeline
             return sb.ToString();
         }
 
-        private static void SampleHonamiState(TimelineState s)
+        private static void SampleHonamiState(TimelineState s, GameObject rootTarget)
         {
-            GameObject rootTarget = GetAnimationRoot(s, Selection.activeGameObject);
             if (rootTarget == null) return;
 
             if (s.Mode != TimelineMode.HonamiClipEdit && s.SelectedState == null) return;
-
-            rootTarget = ResolvePrefabInstance(rootTarget);
 
             float internalT = s.PlayheadTime;
 
@@ -399,7 +455,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
             if (sampleTarget == null) return;
 
-            if (s.BlendCache.Target != sampleTarget || s.BlendCache.Transforms == null)
+            if (s.BlendCache.Target != sampleTarget || s.BlendCache.Transforms == null || HasDestroyed(s.BlendCache.Transforms))
             {
                 s.BlendCache.Target = sampleTarget;
                 s.BlendCache.Transforms = sampleTarget.GetComponentsInChildren<Transform>(true);
@@ -411,6 +467,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 s.BlendCache.BlendedScales = new Vector3[len];
                 s.BlendCache.BlendedRotations = new Quaternion[len];
                 s.BlendCache.HasRotation = new bool[len];
+                s.BlendCache.Animated = new bool[len];
             }
 
             var transforms = s.BlendCache.Transforms;
@@ -433,7 +490,9 @@ namespace HonamiAnimationSystem.Editor.Timeline
             var blendedScales = s.BlendCache.BlendedScales;
             var blendedRotations = s.BlendCache.BlendedRotations;
             var hasRotation = s.BlendCache.HasRotation;
+            var animated = s.BlendCache.Animated;
 
+            Array.Clear(animated, 0, transformCount);
             Array.Clear(blendedPositions, 0, transformCount);
             Array.Clear(blendedScales, 0, transformCount);
             Array.Clear(hasRotation, 0, transformCount);
@@ -470,6 +529,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 for (int i = 0; i < transformCount; i++)
                 {
                     Transform t = transforms[i];
+                    animated[i] |= !t.localPosition.Equals(basePositions[i]) || !t.localRotation.Equals(baseRotations[i]) || !t.localScale.Equals(baseScales[i]);
                     blendedPositions[i] += t.localPosition * weight;
                     blendedScales[i] += t.localScale * weight;
                     blendedRotations[i] = hasRotation[i]
@@ -493,6 +553,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 float invTotal = 1f / totalWeight;
                 for (int i = 0; i < transformCount; i++)
                 {
+                    if (!animated[i]) continue;
                     transforms[i].localPosition = blendedPositions[i] * invTotal;
                     transforms[i].localRotation = hasRotation[i] ? blendedRotations[i] : baseRotations[i];
                     transforms[i].localScale = blendedScales[i] * invTotal;
@@ -507,18 +568,45 @@ namespace HonamiAnimationSystem.Editor.Timeline
             if (time >= clip.length)
                 time = clip.length - 0.001f;
 
-            if (!s.AnimatorCache.TryGetValue(target, out var anim) || anim == null)
+            if (!s.AnimatorCache.ContainsKey(target))
             {
-                if (!target.TryGetComponent(out anim) && !PrefabUtility.IsPartOfPrefabAsset(target))
-                {
-                    anim = target.AddComponent<Animator>();
-                    if (anim != null)
-                        anim.hideFlags = HideFlags.HideAndDontSave | HideFlags.HideInInspector;
-                }
+                target.TryGetComponent(out Animator anim);
                 s.AnimatorCache[target] = anim;
+
+                // Meshes skin once per player frame, and edit mode rarely ticks one, so a scrubbed pose would show up late.
+                foreach (var skin in target.transform.root.GetComponentsInChildren<SkinnedMeshRenderer>(true))
+                    skin.forceMatrixRecalculationPerRender = true;
             }
 
+            KeepRestOfAnimated(s, target, clip);
             AnimationMode.SampleAnimationClip(target, clip, time);
+        }
+
+        private static void KeepRestOfAnimated(TimelineState s, GameObject target, AnimationClip clip)
+        {
+            int key = HonamiObjectHash.Of(target) ^ HonamiObjectHash.Of(clip);
+            if (!s.AnimatedTransformCache.TryGetValue(key, out var animated))
+            {
+                animated = new Dictionary<Transform, TransformChannels>();
+                foreach (var binding in AnimationUtility.GetCurveBindings(clip))
+                {
+                    if (binding.type != typeof(Transform)) continue;
+                    var t = target.transform.Find(binding.path);
+                    if (t == null) continue;
+
+                    animated.TryGetValue(t, out var channels);
+                    if (binding.propertyName.StartsWith("m_LocalPosition", StringComparison.Ordinal)) channels |= TransformChannels.Position;
+                    else if (binding.propertyName.StartsWith("m_LocalScale", StringComparison.Ordinal)) channels |= TransformChannels.Scale;
+                    else channels |= TransformChannels.Rotation;
+                    animated[t] = channels;
+                }
+                s.AnimatedTransformCache[key] = animated;
+            }
+
+            foreach (var pair in animated)
+            {
+                if (pair.Key != null) KeepRest(pair.Key, pair.Value);
+            }
         }
 
         internal static GameObject FindBestTargetForClip(TimelineState s, GameObject root, AnimationClip clip)
@@ -526,7 +614,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             if (root == null || clip == null) return root;
 
             int key = HonamiObjectHash.Of(root) ^ HonamiObjectHash.Of(clip);
-            if (s.ClipTargetCache.TryGetValue(key, out var cached))
+            if (s.ClipTargetCache.TryGetValue(key, out var cached) && cached != null)
                 return cached;
 
             var bindings = AnimationUtility.GetCurveBindings(clip);
@@ -570,7 +658,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             context.State = s;
             context.Container = container;
             context.Director = s.Mode == TimelineMode.HonamiTimeline ? s.ResolveDirector() : null;
-            context.PreviewRoot = GetAnimationRoot(s, Selection.activeGameObject);
+            context.PreviewRoot = SceneRoot(s);
             context.Time = s.PlayheadTime;
             context.IsPlaying = s.IsPlaying;
             context.IsScrubbing = s.IsDraggingPlayhead;
@@ -581,7 +669,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             for (int i = 0; i < modules.Count; i++)
             {
                 var module = modules[i];
-                if (module == null || module.muted || !module.SupportsHost(container.Host) || !s.IsModuleActiveAt(module, s.PlayheadTime)) continue;
+                if (module == null || module.muted || FaultedModules.Contains(module) || !module.SupportsHost(container.Host) || !s.IsModuleActiveAt(module, s.PlayheadTime)) continue;
 
                 context.Module = module;
                 context.TimeOffset = s.GetModuleTimeOffset(module);
@@ -593,7 +681,9 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 }
                 catch (Exception exception)
                 {
-                    Debug.LogException(exception);
+                    // Skipped until the preview restarts, otherwise the same error would be logged on every tick.
+                    FaultedModules.Add(module);
+                    Debug.LogException(exception, module);
                 }
             }
 
@@ -619,6 +709,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             {
                 Transform t = transforms[i];
                 if (t == null) continue;
+                HonamiTimelinePreviewContext.DriveTransform(t, true);
                 if (c.lockPositionX || c.lockPositionY || c.lockPositionZ)
                 {
                     Vector3 p = t.localPosition;
@@ -711,6 +802,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                     string path = FindBonePath(animator.Avatar, r.boneName);
                     if (string.IsNullOrEmpty(path))
                     {
+                        HonamiTimelinePreviewContext.DriveTransform(r.targetTransform);
                         r.targetTransform.localPosition = root.transform.localPosition;
                         r.targetTransform.localRotation = root.transform.localRotation;
                         continue;
@@ -719,11 +811,13 @@ namespace HonamiAnimationSystem.Editor.Timeline
                     Transform original = root.transform.Find(path);
                     if (original == null || original == r.targetTransform) continue;
 
+                    HonamiTimelinePreviewContext.DriveTransform(r.targetTransform);
                     r.targetTransform.localPosition = original.localPosition;
                     r.targetTransform.localRotation = original.localRotation;
 
                     if ((original.gameObject.hideFlags & HideFlags.HideAndDontSave) == 0 && original != root.transform)
                     {
+                        HonamiTimelinePreviewContext.DriveTransform(original);
                         original.localPosition = Vector3.zero;
                         original.localRotation = Quaternion.identity;
                     }
@@ -775,6 +869,8 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
                 if (boneA != null && boneB != null)
                 {
+                    HonamiTimelinePreviewContext.DriveTransform(boneA);
+                    HonamiTimelinePreviewContext.DriveTransform(boneB);
                     Vector3 posA = boneA.localPosition;
                     Quaternion rotA = boneA.localRotation;
                     Vector3 posB = boneB.localPosition;
@@ -797,6 +893,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 Transform t = FindSourceOrReplacement(root, replacer, bone.bonePath, avatar, bone.boneName);
                 if (t != null)
                 {
+                    HonamiTimelinePreviewContext.DriveTransform(t);
                     Vector3 p = t.localPosition;
                     Quaternion r = t.localRotation;
                     t.localPosition = new Vector3(-p.x, p.y, p.z);

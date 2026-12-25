@@ -169,6 +169,18 @@ namespace HonamiAnimationSystem.Editor.Timeline
             _quadBuffer.Clear();
         }
 
+        // The range is bounded up front: a NaN or infinite scroll, zoom or width never reaches a loop's exit condition and freezes the editor.
+        private bool TryGetTickRange(float spacing, float width, out int first, out int last)
+        {
+            double pixels = (double)spacing * _state.TimeScale;
+            double start = _state.ScrollPos.x / pixels;
+            double count = width / pixels;
+            bool valid = pixels > 0.0 && start >= 0.0 && start < int.MaxValue / 2 && count >= 0.0 && count < MaxQuadsPerMesh;
+            first = valid ? (int)start : 0;
+            last = valid ? (int)(start + count) : -1;
+            return valid;
+        }
+
         private void DrawRulerTicks(MeshGenerationContext mesh)
         {
             var rect = _rulerTicks.contentRect;
@@ -186,13 +198,11 @@ namespace HonamiAnimationSystem.Editor.Timeline
             ComputeTickSpacing(out float major, out float minor);
 
             bool labelFrames = major < 0.999f;
-            long first = (long)Math.Floor(scrollX / scale / minor);
-            for (long index = first; ; index++)
+            TryGetTickRange(minor, rect.width, out int first, out int last);
+            for (int index = first; index <= last; index++)
             {
                 float time = index * minor;
                 float x = Mathf.Round(time * scale - scrollX);
-                if (x > rect.width) break;
-                if (time < 0f) continue;
 
                 float majorRatio = time / major;
                 bool isMajor = Mathf.Abs(majorRatio - Mathf.Round(majorRatio)) < 0.001f;
@@ -204,12 +214,11 @@ namespace HonamiAnimationSystem.Editor.Timeline
             FlushQuads(mesh);
 
             var font = _rulerTicks.resolvedStyle.unityFontDefinition.fontAsset;
-            for (long index = (long)Math.Floor(scrollX / scale / major); ; index++)
+            TryGetTickRange(major, rect.width, out first, out last);
+            for (int index = first; index <= last; index++)
             {
                 float time = index * major;
                 float x = Mathf.Round(time * scale - scrollX);
-                if (x > rect.width) break;
-                if (time < 0f) continue;
                 mesh.DrawText(TimelineTimecode.FormatRulerLabel(time, fps, _state.EffectiveTimeFormat, labelFrames), new Vector2(x + 3f, RulerLabelTop), RulerLabelFontSize, TimelineTheme.MutedText, font);
             }
         }
@@ -239,14 +248,12 @@ namespace HonamiAnimationSystem.Editor.Timeline
             }
 
             ComputeTickSpacing(out float major, out float minor);
-            long first = (long)Math.Floor(scrollX / scale / minor);
+            TryGetTickRange(minor, rect.width, out int first, out int last);
             bool drawMinor = minor * scale >= 14f;
-            for (long index = first; ; index++)
+            for (int index = first; index <= last; index++)
             {
                 float time = index * minor;
                 float x = Mathf.Round(time * scale - scrollX);
-                if (x > rect.width) break;
-                if (time < 0f) continue;
                 float majorRatio = time / major;
                 bool isMajor = Mathf.Abs(majorRatio - Mathf.Round(majorRatio)) < 0.001f;
                 if (isMajor) AddQuad(x, 0f, 1f, rect.height, MajorGridLine);
@@ -1605,7 +1612,9 @@ namespace HonamiAnimationSystem.Editor.Timeline
             var painter = mesh.painter2D;
             painter.strokeColor = LockedHatch;
             painter.lineWidth = 1.5f;
-            for (float x = -rect.height; x < rect.width; x += 9f)
+            // A clip zoomed in to hundreds of thousands of pixels would otherwise stroke tens of thousands of lines.
+            float spacing = Mathf.Max(9f, rect.width / 512f);
+            for (float x = -rect.height; x < rect.width; x += spacing)
             {
                 painter.BeginPath();
                 painter.MoveTo(new Vector2(x, rect.height));

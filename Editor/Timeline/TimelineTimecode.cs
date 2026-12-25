@@ -110,6 +110,6 @@ namespace HonamiAnimationSystem.Editor.Timeline
         }
 
         private static bool TryFloat(string text, out float value) =>
-            float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
+            float.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && float.IsFinite(value);
     }
 }

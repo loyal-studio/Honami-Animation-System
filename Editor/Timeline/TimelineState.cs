@@ -172,6 +172,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
         public Dictionary<GameObject, Animator> AnimatorCache = new();
         public Dictionary<int, GameObject> ClipTargetCache = new();
+        internal readonly Dictionary<int, Dictionary<Transform, TransformChannels>> AnimatedTransformCache = new();
         public HashSet<string> ExpandedClipGroups = new();
         public HashSet<string> ExpandedClipBones = new();
         public HashSet<string> MutedChannels = new();
@@ -203,6 +204,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             public Vector3[] BlendedScales;
             public Quaternion[] BlendedRotations;
             public bool[] HasRotation;
+            public bool[] Animated;
             public float[] BlendWeights;
             public (float threshold, int index)[] BlendSorted;
             public AnimationClip[] MotionClips;
@@ -450,6 +452,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
         {
             AnimatorCache.Clear();
             ClipTargetCache.Clear();
+            AnimatedTransformCache.Clear();
             MaskCache = default;
             BlendCache = default;
             CachedTransforms = null;
@@ -471,7 +474,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             ShowFrames = HonamiTimelineSettings.ShowFrames;
             UseSeconds = HonamiTimelineSettings.Seconds;
             ShowKeyframes = HonamiTimelineSettings.ShowKeyframes;
-            TimeScale = HonamiTimelineSettings.TimeScale;
+            TimeScale = Mathf.Clamp(HonamiTimelineSettings.TimeScale, MinTimeScale, MaxTimeScale);
             TrackHeaderWidth = HonamiTimelineSettings.TrackHeaderWidth;
             PropsWidth = HonamiTimelineSettings.PropsWidth;
             ForceLoop = HonamiTimelineSettings.ForceLoop;
@@ -509,6 +512,12 @@ namespace HonamiAnimationSystem.Editor.Timeline
         public bool IsClipReadOnly => ActiveClip != null && AssetDatabase.GetAssetPath(ActiveClip).ToLower().EndsWith(".fbx");
 
         public float GetDuration()
+        {
+            float duration = ResolveDuration();
+            return float.IsFinite(duration) ? duration : 5f;
+        }
+
+        private float ResolveDuration()
         {
             if (Mode == TimelineMode.HonamiClipEdit)
                 return ActiveClip != null ? ActiveClip.length : 5f;

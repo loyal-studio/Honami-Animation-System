@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using UnityEditor;
+using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 using HonamiAnimationSystem.Runtime.Core;
 using HonamiAnimationSystem.Runtime.Timeline;
@@ -23,6 +25,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
         private HonamiTabBar _tabBar;
         private TimelinePanelView _panel;
         [NonSerialized] private bool _refreshQueued;
+        [NonSerialized] private bool _previewing;
 
         private TimelineState Active
         {
@@ -89,6 +92,12 @@ namespace HonamiAnimationSystem.Editor.Timeline
             HonamiAppearanceSettings.Changed += OnAppearanceChanged;
             Selection.selectionChanged -= OnSelectionChanged;
             Selection.selectionChanged += OnSelectionChanged;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            EditorSceneManager.sceneSaving -= OnSceneSaving;
+            EditorSceneManager.sceneSaving += OnSceneSaving;
+            PrefabStage.prefabSaving -= OnPrefabSaving;
+            PrefabStage.prefabSaving += OnPrefabSaving;
 
             ConstructLayout();
         }
@@ -101,16 +110,54 @@ namespace HonamiAnimationSystem.Editor.Timeline
             EditorApplication.delayCall -= ProcessQueuedRefresh;
             Undo.undoRedoPerformed -= OnUndoRedoPerformed;
             Selection.selectionChanged -= OnSelectionChanged;
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorSceneManager.sceneSaving -= OnSceneSaving;
+            PrefabStage.prefabSaving -= OnPrefabSaving;
             HonamiAppearanceSettings.Changed -= OnAppearanceChanged;
             _appearanceRebuild?.Cancel();
             _refreshQueued = false;
 
-            for (int i = 0; i < _tabs.Count; i++)
-                _tabs[i]?.ClearCache();
+            StopPreview();
+        }
 
-            HonamiTimelineModuleEditorRegistry.StopAllPreviews();
-            if (AnimationMode.InAnimationMode())
-                AnimationMode.StopAnimationMode();
+        private void OnPlayModeStateChanged(PlayModeStateChange change)
+        {
+            if (_previewing && change is PlayModeStateChange.ExitingEditMode or PlayModeStateChange.ExitingPlayMode)
+                DisablePreview();
+        }
+
+        // The preview pose must not end up in the saved file; the next editor tick brings the preview back.
+        private void OnSceneSaving(Scene scene, string path) => PausePreview();
+        private void OnPrefabSaving(GameObject prefabRoot) => PausePreview();
+
+        private void PausePreview()
+        {
+            if (_previewing) StopPreview();
+        }
+
+        private void StopPreview()
+        {
+            _previewing = false;
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                if (_tabs[i] == null) continue;
+                _tabs[i].ClearCache();
+                _tabs[i].LastSampledTime = float.NaN;
+            }
+            TimelinePreview.Stop();
+        }
+
+        private void DisablePreview()
+        {
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                if (_tabs[i] == null) continue;
+                _tabs[i].PreviewEnabled = false;
+                _tabs[i].IsPlaying = false;
+                _tabs[i].IsRecording = false;
+            }
+            StopPreview();
+            RequestRefreshViews();
         }
 
         private void OnUndoRedoPerformed() => RequestRefreshViews();
@@ -402,7 +449,26 @@ namespace HonamiAnimationSystem.Editor.Timeline
                 if (_tabs[i] != null && _tabs[i].PreviewEnabled)
                     _sampleBuffer.Add(_tabs[i]);
             }
-            TimelinePreview.SampleMany(_sampleBuffer);
+
+            if (_sampleBuffer.Count == 0)
+            {
+                PausePreview();
+            }
+            else
+            {
+                _previewing = true;
+                try
+                {
+                    TimelinePreview.SampleMany(_sampleBuffer);
+                }
+                catch (Exception exception)
+                {
+                    // Left on, a broken preview would throw again on every editor tick.
+                    Debug.LogException(exception);
+                    DisablePreview();
+                    return;
+                }
+            }
 
             if (!anyPlaying) return;
 
@@ -415,9 +481,10 @@ namespace HonamiAnimationSystem.Editor.Timeline
         private void TickState(TimelineState s)
         {
             if (s == null) return;
-            if (!s.IsPlaying || s.IsDraggingPlayhead) return;
+            if (!s.IsPlaying) return;
             float dt = (float)(EditorApplication.timeSinceStartup - s.LastUpdateTime);
             s.LastUpdateTime = EditorApplication.timeSinceStartup;
+            if (s.IsDraggingPlayhead) return;
 
             float speed = Mathf.Abs(s.PlaybackSpeed);
             bool backwards = s.IsPlayingBackwards;

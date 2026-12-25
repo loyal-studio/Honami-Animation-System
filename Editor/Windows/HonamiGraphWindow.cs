@@ -673,6 +673,8 @@ namespace HonamiAnimationSystem.Editor
 
         private SelectionState _savedSelection;
 
+        internal bool IsRestoringSelection { get; private set; }
+
         public void SaveSelection()
         {
             _savedSelection = new SelectionState
@@ -709,7 +711,9 @@ namespace HonamiAnimationSystem.Editor
                     var node = graphView.nodes.OfType<HonamiNode>().FirstOrDefault(n => n.StateGuid == SelectedNodeGuid);
                     if (node != null)
                     {
+                        IsRestoringSelection = true;
                         graphView.AddToSelection(node);
+                        IsRestoringSelection = false;
                         SelectedNode = node;
                         if (node.State != null && !node.State.isVirtualInheritedState) SerializedState = new SerializedObject(node.State);
                         if (SelectedSubNode != null && node.State != null && node.State.subNodes != null && node.State.subNodes.Contains(SelectedSubNode))

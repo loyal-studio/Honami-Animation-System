@@ -64,11 +64,17 @@ namespace HonamiAnimationSystem.Editor.Timeline
 
         public static void DriveTransform(Transform transform, bool scale = false)
         {
-            if (transform == null) return;
-            for (int i = 0; i < PositionPaths.Length; i++) DriveProperty(transform, PositionPaths[i]);
-            for (int i = 0; i < RotationPaths.Length; i++) DriveProperty(transform, RotationPaths[i]);
-            if (!scale) return;
-            for (int i = 0; i < ScalePaths.Length; i++) DriveProperty(transform, ScalePaths[i]);
+            if (transform == null || !AnimationMode.InAnimationMode()) return;
+            TimelinePreview.KeepRest(transform, TransformChannels.Position | TransformChannels.Rotation | (scale ? TransformChannels.Scale : 0));
+            DriveChannels(transform, PositionPaths);
+            DriveChannels(transform, RotationPaths);
+            if (scale) DriveChannels(transform, ScalePaths);
+        }
+
+        private static void DriveChannels(Transform transform, string[] paths)
+        {
+            for (int i = 0; i < paths.Length; i++)
+                AnimationMode.AddEditorCurveBinding(transform.gameObject, EditorCurveBinding.FloatCurve(string.Empty, typeof(Transform), paths[i]));
         }
 
         public static void DriveActive(GameObject gameObject) => DriveProperty(gameObject, "m_IsActive");

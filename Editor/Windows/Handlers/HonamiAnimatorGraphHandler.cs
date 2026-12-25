@@ -401,7 +401,8 @@ namespace HonamiAnimationSystem.Editor.Handlers
                 _multiTransitions.Clear();
                 Window.SelectNode(node);
 
-                if (Window.Controller != null && node?.State != null &&
+                // After a script reload this runs before docked windows get their parent back, and showing the timeline then opens it a second time.
+                if (!Window.IsRestoringSelection && Window.Controller != null && node?.State != null &&
                     (node.State.node is HonamiAnimationNode ||
                     node.State.node is HonamiBlendTreeNode ||
                     node.State.node is HonamiRandomAnimationNode ||

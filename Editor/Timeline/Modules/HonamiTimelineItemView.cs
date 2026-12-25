@@ -205,7 +205,7 @@ namespace HonamiAnimationSystem.Editor.Timeline
             {
                 var rect = markers.contentRect;
                 float pixels = period * PixelsPerSecond;
-                if (pixels < 4f) return;
+                if (pixels < 4f || rect.width > pixels * 4096f) return;
                 var painter = mesh.painter2D;
                 painter.strokeColor = CycleLine;
                 painter.lineWidth = 1f;
